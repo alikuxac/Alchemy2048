@@ -1,5 +1,6 @@
 package com.alikuxac.alchemy2048.block.entity;
 
+import com.alikuxac.alchemy2048.block.AlchemyMatrixBlock;
 import com.alikuxac.alchemy2048.config.ServerConfig;
 import com.alikuxac.alchemy2048.core.Direction2048;
 import com.alikuxac.alchemy2048.core.EnergyLogic;
@@ -15,6 +16,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -27,9 +29,11 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -44,16 +48,19 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvider {
     public static Supplier<BlockEntityType<AlchemyMatrixBlockEntity>> TYPE;
 
     public static BiFunction<BlockPos, BlockState, AlchemyMatrixBlockEntity> FACTORY = AlchemyMatrixBlockEntity::new;
+    public static Consumer<AlchemyMatrixBlockEntity> CLIENT_TICK = blockEntity -> {};
 
     private final byte[] grid = new byte[Grid2048Logic.CELL_COUNT];
     private final List<ResourceLocation> savedLadder = new ArrayList<>();
     private ItemStack starterStack = ItemStack.EMPTY;
+    private ItemStack displayStack = ItemStack.EMPTY;
     private int score = 0;
     private boolean gameOver = false;
     private boolean safeEjectMode = false;
@@ -113,6 +120,55 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
 
     public AlchemyMatrixBlockEntity(BlockPos pos, BlockState blockState) {
         super(TYPE.get(), pos, blockState);
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, AlchemyMatrixBlockEntity blockEntity) {
+        boolean displayChanged = blockEntity.updateDisplayStack();
+        boolean lit = !blockEntity.isGridEmpty();
+        if (state.getValue(AlchemyMatrixBlock.LIT) != lit) {
+            level.setBlock(pos, state.setValue(AlchemyMatrixBlock.LIT, lit), Block.UPDATE_ALL);
+        } else if (displayChanged) {
+            level.sendBlockUpdated(pos, state, state, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    public static void clientTick(Level level, BlockPos pos, BlockState state, AlchemyMatrixBlockEntity blockEntity) {
+        CLIENT_TICK.accept(blockEntity);
+    }
+
+    public ItemStack getDisplayStack() {
+        return displayStack;
+    }
+
+    private boolean updateDisplayStack() {
+        int tier = Grid2048Logic.getMaxTier(grid);
+        Item item = null;
+        if (tier > 0 && tier <= savedLadder.size()) {
+            ResourceLocation id = savedLadder.get(tier - 1);
+            if (BuiltInRegistries.ITEM.containsKey(id)) {
+                item = BuiltInRegistries.ITEM.get(id);
+            }
+        }
+        if (item == null || item == Items.AIR) {
+            if (displayStack.isEmpty()) return false;
+            displayStack = ItemStack.EMPTY;
+        } else {
+            if (displayStack.is(item)) return false;
+            displayStack = new ItemStack(item);
+        }
+        return true;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = new CompoundTag();
+        tag.put("DisplayItem", displayStack.saveOptional(registries));
+        return tag;
+    }
+
+    @Override
+    public ClientboundBlockEntityDataPacket getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
     }
 
     private void onEnergyChanged() {
@@ -310,8 +366,21 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             }
         }
 
+        int occupiedBefore = 0;
+        for (byte tier : grid) {
+            if (tier > 0) occupiedBefore++;
+        }
         boolean moved = Grid2048Logic.slideAndMerge(grid, direction);
         if (moved) {
+            int occupiedAfter = 0;
+            for (byte tier : grid) {
+                if (tier > 0) occupiedAfter++;
+            }
+            if (this.level instanceof ServerLevel serverLevel) {
+                serverLevel.playSound(null, worldPosition,
+                        occupiedAfter < occupiedBefore ? SoundEvents.PISTON_CONTRACT : SoundEvents.PISTON_EXTEND,
+                        SoundSource.BLOCKS, 0.25f, occupiedAfter < occupiedBefore ? 1.2f : 0.9f);
+            }
             if (player != null && !player.getAbilities().instabuild && starterSlot != -1) {
                 player.getInventory().removeItem(starterSlot, 1);
                 if (player.containerMenu instanceof AlchemyMatrixMenu menu) {
@@ -604,6 +673,10 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        if (tag.contains("DisplayItem", Tag.TAG_COMPOUND)) {
+            displayStack = ItemStack.parseOptional(registries, tag.getCompound("DisplayItem"));
+            return;
+        }
         isInitializing = true;
         try {
             if (tag.contains("Grid")) {
@@ -637,6 +710,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         } finally {
             isInitializing = false;
         }
+        updateDisplayStack();
     }
 
     @Override
