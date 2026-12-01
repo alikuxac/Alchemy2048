@@ -85,5 +85,22 @@ public class TileInterpolationEngineTest {
         assertEquals(0, result.maxMergedTier());
         assertFalse(engine.isAnimating());
     }
+
+    @Test
+    void frozenTileStaysStillWhileNeighborsAnimateWithinTheirSegments() {
+        TileInterpolationEngine engine = new TileInterpolationEngine();
+        byte[] grid = new byte[16];
+        grid[0] = grid[1] = grid[3] = 2;
+        assertTrue(engine.onMove(grid, Direction2048.LEFT, 0, 0, 20, 2, 1).moved());
+        int active = 0;
+        for (var tile : engine.getPool()) {
+            if (!tile.active) continue;
+            active++;
+            assertFalse(tile.isMerged);
+            assertEquals(2, tile.tier);
+            assertEquals(tile.startX == 66 ? 44 : tile.startX, tile.targetX);
+        }
+        assertEquals(3, active);
+    }
 }
 

@@ -5,6 +5,11 @@
   "itemGroup.alchemy2048": "炼金2048",
 
   "gui.alchemy2048.title": "炼金2048矩阵",
+  "gui.alchemy2048.catalysts": "催化剂",
+  "gui.alchemy2048.catalyst.thermal": "烈焰粉：50%概率生成数值4的方块；每次消耗1份烈焰粉和基础FE。",
+  "gui.alchemy2048.catalyst.cryo": "浮冰：右键冻结一个方块，持续3次成功滑动。",
+  "gui.alchemy2048.catalyst.spatial": "末影珍珠/紫颂果：左键选择两个方块交换位置（消耗1个物品）。每局只能在游戏结束时救场一次。",
+  "gui.alchemy2048.catalyst.locked": "冻结还剩%d次滑动；右键解除。",
   "gui.alchemy2048.playing": "游戏中",
   "gui.alchemy2048.presets": "预设模版",
   "gui.alchemy2048.no_presets_1": "未注册",

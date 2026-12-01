@@ -20,6 +20,10 @@ import java.util.function.Supplier;
 
 public class AlchemyMatrixMenu extends AbstractContainerMenu {
     public static Supplier<MenuType<AlchemyMatrixMenu>> TYPE;
+    public static final int CATALYST_SLOT_X = 116;
+    public static final int CATALYST_SLOT_Y = 112;
+    public static final int CATALYST_SLOT_SPACING = 24;
+    public static final int PLAYER_INVENTORY_Y = 140;
 
     private final ContainerData data;
     private final Container starterContainer;
@@ -28,12 +32,12 @@ public class AlchemyMatrixMenu extends AbstractContainerMenu {
     private final ContainerLevelAccess access;
 
     public AlchemyMatrixMenu(int containerId, Inventory playerInventory) {
-        this(containerId, playerInventory, null, new SimpleContainerData(23));
+        this(containerId, playerInventory, null, new SimpleContainerData(AlchemyMatrixBlockEntity.DATA_COUNT));
     }
 
     public AlchemyMatrixMenu(int containerId, Inventory playerInventory, @Nullable AlchemyMatrixBlockEntity blockEntity, ContainerData data) {
         super(TYPE.get(), containerId);
-        checkContainerDataCount(data, 23);
+        checkContainerDataCount(data, AlchemyMatrixBlockEntity.DATA_COUNT);
         this.data = data;
         this.blockEntity = blockEntity;
         this.access = blockEntity != null && blockEntity.getLevel() != null
@@ -72,16 +76,26 @@ public class AlchemyMatrixMenu extends AbstractContainerMenu {
             }
         });
 
-        int playerInvY = 118;
+        int playerInvY = PLAYER_INVENTORY_Y;
         for (int row = 0; row < 3; ++row) {
             for (int col = 0; col < 9; ++col) {
                 this.addSlot(new Slot(playerInventory, col + row * 9 + 9, 8 + col * 18, playerInvY + row * 18));
             }
         }
 
-        int hotbarY = 176;
+        int hotbarY = PLAYER_INVENTORY_Y + 58;
         for (int col = 0; col < 9; ++col) {
             this.addSlot(new Slot(playerInventory, col, 8 + col * 18, hotbarY));
+        }
+
+        Container catalysts = blockEntity != null ? blockEntity.getCatalysts() : new SimpleContainer(2);
+        for (int i = 0; i < 2; i++) {
+            this.addSlot(new Slot(catalysts, i, CATALYST_SLOT_X + i * CATALYST_SLOT_SPACING, CATALYST_SLOT_Y) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return AlchemyMatrixBlockEntity.isCatalyst(stack);
+                }
+            });
         }
 
         this.addDataSlots(data);
@@ -133,6 +147,33 @@ public class AlchemyMatrixMenu extends AbstractContainerMenu {
         return getEnergy() >= getNextMoveCost();
     }
 
+    public boolean hasModifier(int modifier) {
+        return (data.get(23) & modifier) != 0;
+    }
+
+    public int getLockedCell() {
+        return data.get(25) > 0 ? data.get(24) : -1;
+    }
+
+    public int getLockedSlides() {
+        return data.get(25);
+    }
+
+    public int getSelectedSwapCell() {
+        return data.get(26);
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        if (player == null || blockEntity == null || player.level().isClientSide || !stillValid(player)
+                || id < 0 || id >= Grid2048Logic.CELL_COUNT * 2) return false;
+        boolean changed = id < Grid2048Logic.CELL_COUNT
+                ? blockEntity.lockTile(id)
+                : blockEntity.selectSwapTile(id - Grid2048Logic.CELL_COUNT);
+        broadcastChanges();
+        return changed;
+    }
+
     public ItemStack getStarterStack() {
         if (blockEntity != null) {
             return blockEntity.getStarterStack();
@@ -142,6 +183,7 @@ public class AlchemyMatrixMenu extends AbstractContainerMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int index) {
+        if (index < 0 || index >= slots.size()) return ItemStack.EMPTY;
         ItemStack itemstack = ItemStack.EMPTY;
         Slot slot = this.slots.get(index);
 
@@ -151,12 +193,13 @@ public class AlchemyMatrixMenu extends AbstractContainerMenu {
 
             if (index == 0) {
                 return ItemStack.EMPTY;
-            } else if (index >= 1 && index <= 27) {
-                if (!this.moveItemStackTo(stackInSlot, 28, 37, false)) {
+            } else if (index >= 37) {
+                if (!this.moveItemStackTo(stackInSlot, 1, 37, true)) {
                     return ItemStack.EMPTY;
                 }
-            } else if (index >= 28 && index <= 36) {
-                if (!this.moveItemStackTo(stackInSlot, 1, 28, false)) {
+            } else if (!AlchemyMatrixBlockEntity.isCatalyst(stackInSlot)
+                    || !this.moveItemStackTo(stackInSlot, 37, 39, false)) {
+                if (!this.moveItemStackTo(stackInSlot, index <= 27 ? 28 : 1, index <= 27 ? 37 : 28, false)) {
                     return ItemStack.EMPTY;
                 }
             }

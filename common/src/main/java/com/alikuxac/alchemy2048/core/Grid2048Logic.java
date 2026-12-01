@@ -15,7 +15,11 @@ public final class Grid2048Logic {
     }
 
     public static boolean slideAndMerge(byte[] grid, Direction2048 direction) {
-        if (grid == null || grid.length != CELL_COUNT) {
+        return slideAndMerge(grid, direction, -1);
+    }
+
+    public static boolean slideAndMerge(byte[] grid, Direction2048 direction, int lockedCell) {
+        if (grid == null || grid.length != CELL_COUNT || direction == null) {
             return false;
         }
 
@@ -28,8 +32,12 @@ public final class Grid2048Logic {
                 line[j] = grid[index];
             }
 
-            if (processLine(line)) {
-                changed = true;
+            int start = 0;
+            for (int end = 0; end <= SIZE; end++) {
+                if (end == SIZE || getGridIndex(direction, i, end) == lockedCell) {
+                    changed |= processLine(line, start, end);
+                    start = end + 1;
+                }
             }
 
             for (int j = 0; j < SIZE; j++) {
@@ -41,11 +49,11 @@ public final class Grid2048Logic {
         return changed;
     }
 
-    private static boolean processLine(byte[] line) {
+    private static boolean processLine(byte[] line, int start, int end) {
         boolean changed = false;
 
-        int insertPos = 0;
-        for (int i = 0; i < SIZE; i++) {
+        int insertPos = start;
+        for (int i = start; i < end; i++) {
             if (line[i] != 0) {
                 if (insertPos != i) {
                     line[insertPos] = line[i];
@@ -56,14 +64,14 @@ public final class Grid2048Logic {
             }
         }
 
-        for (int i = 0; i < SIZE - 1; i++) {
+        for (int i = start; i < end - 1; i++) {
             if (line[i] != 0 && line[i] == line[i + 1]) {
                 line[i] = (byte) Math.min(126, line[i] + 1);
 
-                for (int j = i + 1; j < SIZE - 1; j++) {
+                for (int j = i + 1; j < end - 1; j++) {
                     line[j] = line[j + 1];
                 }
-                line[SIZE - 1] = 0;
+                line[end - 1] = 0;
                 changed = true;
             }
         }
@@ -81,6 +89,10 @@ public final class Grid2048Logic {
     }
 
     public static int spawnRandomTile(byte[] grid, Random random) {
+        return spawnRandomTile(grid, random, false);
+    }
+
+    public static int spawnRandomTile(byte[] grid, Random random, boolean thermal) {
         int emptyCount = 0;
         for (int i = 0; i < CELL_COUNT; i++) {
             if (grid[i] == 0) {
@@ -97,7 +109,7 @@ public final class Grid2048Logic {
         for (int i = 0; i < CELL_COUNT; i++) {
             if (grid[i] == 0) {
                 if (currentEmpty == targetIndex) {
-                    byte value = (byte) (random.nextFloat() < 0.9f ? 1 : 2);
+                    byte value = (byte) (random.nextFloat() < (thermal ? 0.5f : 0.9f) ? 1 : 2);
                     grid[i] = value;
                     return i;
                 }

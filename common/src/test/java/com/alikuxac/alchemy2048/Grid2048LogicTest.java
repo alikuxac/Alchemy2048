@@ -134,4 +134,60 @@ public class Grid2048LogicTest {
         assertTrue(spawned >= 0 && spawned < 16);
         assertTrue(grid[spawned] == 1 || grid[spawned] == 2);
     }
+
+    @Test
+    void frozenTileSeparatesSlideSegmentsInEveryDirection() {
+        for (Direction2048 direction : Direction2048.values()) {
+            byte[] grid = new byte[16];
+            grid[5] = 2;
+            grid[4] = grid[6] = grid[7] = 1;
+            grid[1] = grid[9] = grid[13] = 1;
+            assertTrue(Grid2048Logic.slideAndMerge(grid, direction, 5));
+            assertEquals(2, grid[5], direction + " must preserve the frozen tile");
+            assertEquals(16, Grid2048Logic.calculateScore(grid), "No tile may disappear across the barrier");
+            if (direction == Direction2048.LEFT) {
+                assertEquals(1, grid[4]);
+                assertEquals(2, grid[6]);
+                assertEquals(0, grid[7]);
+            } else if (direction == Direction2048.RIGHT) {
+                assertEquals(1, grid[4]);
+                assertEquals(0, grid[6]);
+                assertEquals(2, grid[7]);
+            } else if (direction == Direction2048.UP) {
+                assertEquals(1, grid[1]);
+                assertEquals(2, grid[9]);
+                assertEquals(0, grid[13]);
+            } else {
+                assertEquals(1, grid[1]);
+                assertEquals(0, grid[9]);
+                assertEquals(2, grid[13]);
+            }
+        }
+    }
+
+    @Test
+    void frozenTileCannotMergeWithAnEqualNeighbor() {
+        byte[] grid = new byte[16];
+        grid[0] = grid[1] = 2;
+        assertFalse(Grid2048Logic.slideAndMerge(grid, Direction2048.LEFT, 0));
+        assertEquals(2, grid[0]);
+        assertEquals(2, grid[1]);
+    }
+
+    @Test
+    void thermalSpawnPromotesTheSameRollAndDoesNothingOnAFullBoard() {
+        Random roll = new Random() {
+            @Override public int nextInt(int bound) { return 0; }
+            @Override public float nextFloat() { return 0.75f; }
+        };
+        byte[] normal = new byte[16];
+        byte[] thermal = new byte[16];
+        assertEquals(0, Grid2048Logic.spawnRandomTile(normal, roll));
+        assertEquals(0, Grid2048Logic.spawnRandomTile(thermal, roll, true));
+        assertEquals(1, normal[0]);
+        assertEquals(2, thermal[0]);
+        java.util.Arrays.fill(thermal, (byte) 1);
+        assertEquals(-1, Grid2048Logic.spawnRandomTile(thermal, roll, true));
+        assertEquals(32, Grid2048Logic.calculateScore(thermal));
+    }
 }

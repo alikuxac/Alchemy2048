@@ -5,6 +5,11 @@
   "itemGroup.alchemy2048": "Алхимия 2048",
 
   "gui.alchemy2048.title": "АЛХИМИЧЕСКАЯ МАТРИЦА 2048",
+  "gui.alchemy2048.catalysts": "Катализаторы",
+  "gui.alchemy2048.catalyst.thermal": "Огненный порошок: 50% шанс плитки со значением 4; расход 1 порошка и базовой FE.",
+  "gui.alchemy2048.catalyst.cryo": "Плотный лёд: ПКМ замораживает плитку на 3 успешных хода.",
+  "gui.alchemy2048.catalyst.spatial": "Жемчуг Эндера / плод хоруса: ЛКМ по двум плиткам меняет их местами (1 предмет). Спасение после проигрыша — один раз за игру.",
+  "gui.alchemy2048.catalyst.locked": "Заморозка ещё на %d хода; ПКМ для отмены.",
   "gui.alchemy2048.playing": "ИГРА",
   "gui.alchemy2048.presets": "ПРЕСЕТЫ",
   "gui.alchemy2048.no_presets_1": "Нет пресетов",

@@ -5,6 +5,11 @@
   "itemGroup.alchemy2048": "Giả Kim 2048",
 
   "gui.alchemy2048.title": "MA TRẬN GIẢ KIM 2048",
+  "gui.alchemy2048.catalysts": "Xúc tác",
+  "gui.alchemy2048.catalyst.thermal": "Bột quỷ lửa: 50% sinh ô giá trị 4; tốn 1 bột + FE cơ bản mỗi ô.",
+  "gui.alchemy2048.catalyst.cryo": "Băng nén: nhấp phải để đóng băng một ô trong 3 lượt trượt thành công.",
+  "gui.alchemy2048.catalyst.spatial": "Ngọc Ender / quả điệp khúc: nhấp trái hai ô để đổi chỗ (tốn 1 vật phẩm). Chỉ được cứu Game Over 1 lần mỗi ván.",
+  "gui.alchemy2048.catalyst.locked": "Đóng băng còn %d lượt; nhấp phải để bỏ khóa.",
   "gui.alchemy2048.playing": "ĐANG CHƠI",
   "gui.alchemy2048.presets": "MẪU CỜ",
   "gui.alchemy2048.no_presets_1": "Không có mẫu",

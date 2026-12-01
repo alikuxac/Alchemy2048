@@ -117,6 +117,10 @@ public class TileInterpolationEngine {
     public record MoveResult(boolean moved, byte maxMergedTier) {}
 
     public MoveResult onMove(byte[] currentGrid, Direction2048 direction, int gridStartX, int gridStartY, int cellSize, int cellGap) {
+        return onMove(currentGrid, direction, gridStartX, gridStartY, cellSize, cellGap, -1);
+    }
+
+    public MoveResult onMove(byte[] currentGrid, Direction2048 direction, int gridStartX, int gridStartY, int cellSize, int cellGap, int lockedCell) {
         System.arraycopy(currentGrid, 0, simGrid, 0, Grid2048Logic.CELL_COUNT);
         boolean anyMove = false;
         byte maxMergedTier = 0;
@@ -132,72 +136,83 @@ public class TileInterpolationEngine {
         byte[] line = new byte[Grid2048Logic.SIZE];
         int[] origIndices = new int[Grid2048Logic.SIZE];
 
+        if (lockedCell >= 0 && lockedCell < currentGrid.length && currentGrid[lockedCell] > 0) {
+            fromIndex[activeCount] = lockedCell;
+            toIndex[activeCount] = lockedCell;
+            resultTiers[activeCount++] = currentGrid[lockedCell];
+        }
+
         for (int lineIdx = 0; lineIdx < Grid2048Logic.SIZE; lineIdx++) {
-            for (int step = 0; step < Grid2048Logic.SIZE; step++) {
-                int cellIdx = getGridIndex(direction, lineIdx, step);
-                line[step] = simGrid[cellIdx];
-                origIndices[step] = cellIdx;
-            }
-
-            int insertPos = 0;
-            for (int step = 0; step < Grid2048Logic.SIZE; step++) {
-                if (line[step] != 0) {
-                    int fromIdx = origIndices[step];
-                    int toStep = insertPos;
-                    int toIdx = getGridIndex(direction, lineIdx, toStep);
-
-                    fromIndex[activeCount] = fromIdx;
-                    toIndex[activeCount] = toIdx;
-                    resultTiers[activeCount] = line[step];
-                    merged[activeCount] = false;
-
-                    if (insertPos != step) {
-                        line[insertPos] = line[step];
-                        line[step] = 0;
-                        anyMove = true;
-                    }
-                    origIndices[step] = -1;
-                    origIndices[insertPos] = fromIdx;
-                    insertPos++;
-                    activeCount++;
+            int start = 0;
+            for (int end = 0; end <= Grid2048Logic.SIZE; end++) {
+                if (end < Grid2048Logic.SIZE && getGridIndex(direction, lineIdx, end) != lockedCell) continue;
+                for (int step = start; step < end; step++) {
+                    int cellIdx = getGridIndex(direction, lineIdx, step);
+                    line[step] = simGrid[cellIdx];
+                    origIndices[step] = cellIdx;
                 }
-            }
 
-            for (int step = 0; step < Grid2048Logic.SIZE - 1; step++) {
-                if (line[step] != 0 && line[step] == line[step + 1]) {
-                    byte mergedTier = (byte) Math.min(126, line[step] + 1);
-                    line[step] = mergedTier;
-                    anyMove = true;
-                    if (mergedTier > maxMergedTier) {
-                        maxMergedTier = mergedTier;
-                    }
+                int insertPos = start;
+                for (int step = start; step < end; step++) {
+                    if (line[step] != 0) {
+                        int fromIdx = origIndices[step];
+                        int toStep = insertPos;
+                        int toIdx = getGridIndex(direction, lineIdx, toStep);
 
-                    int targetCell = getGridIndex(direction, lineIdx, step);
-                    int collapsedCell = getGridIndex(direction, lineIdx, step + 1);
+                        fromIndex[activeCount] = fromIdx;
+                        toIndex[activeCount] = toIdx;
+                        resultTiers[activeCount] = line[step];
+                        merged[activeCount] = false;
 
-                    for (int k = 0; k < activeCount; k++) {
-                        if (toIndex[k] == targetCell) {
-                            merged[k] = true;
-                            resultTiers[k] = mergedTier;
-                        } else if (toIndex[k] == collapsedCell) {
-                            toIndex[k] = targetCell;
-                            merged[k] = true;
-                            resultTiers[k] = mergedTier;
+                        if (insertPos != step) {
+                            line[insertPos] = line[step];
+                            line[step] = 0;
+                            anyMove = true;
                         }
+                        origIndices[step] = -1;
+                        origIndices[insertPos] = fromIdx;
+                        insertPos++;
+                        activeCount++;
                     }
+                }
 
-                    for (int j = step + 1; j < Grid2048Logic.SIZE - 1; j++) {
-                        line[j] = line[j + 1];
-                        int shiftedFrom = getGridIndex(direction, lineIdx, j + 1);
-                        int shiftedTo = getGridIndex(direction, lineIdx, j);
+                for (int step = start; step < end - 1; step++) {
+                    if (line[step] != 0 && line[step] == line[step + 1]) {
+                        byte mergedTier = (byte) Math.min(126, line[step] + 1);
+                        line[step] = mergedTier;
+                        anyMove = true;
+                        if (mergedTier > maxMergedTier) {
+                            maxMergedTier = mergedTier;
+                        }
+
+                        int targetCell = getGridIndex(direction, lineIdx, step);
+                        int collapsedCell = getGridIndex(direction, lineIdx, step + 1);
+
                         for (int k = 0; k < activeCount; k++) {
-                            if (toIndex[k] == shiftedFrom) {
-                                toIndex[k] = shiftedTo;
+                            if (toIndex[k] == targetCell) {
+                                merged[k] = true;
+                                resultTiers[k] = mergedTier;
+                            } else if (toIndex[k] == collapsedCell) {
+                                toIndex[k] = targetCell;
+                                merged[k] = true;
+                                resultTiers[k] = mergedTier;
                             }
                         }
+
+                        for (int j = step + 1; j < end - 1; j++) {
+                            line[j] = line[j + 1];
+                            int shiftedFrom = getGridIndex(direction, lineIdx, j + 1);
+                            int shiftedTo = getGridIndex(direction, lineIdx, j);
+                            for (int k = 0; k < activeCount; k++) {
+                                if (toIndex[k] == shiftedFrom) {
+                                    toIndex[k] = shiftedTo;
+                                }
+                            }
+                        }
+                        line[end - 1] = 0;
                     }
-                    line[Grid2048Logic.SIZE - 1] = 0;
                 }
+                start = end + 1;
             }
         }
 

@@ -5,6 +5,11 @@
   "itemGroup.alchemy2048": "Alchemy 2048",
 
   "gui.alchemy2048.title": "ALCHEMY 2048 MATRIX",
+  "gui.alchemy2048.catalysts": "Catalysts",
+  "gui.alchemy2048.catalyst.thermal": "Blaze powder: 50% value-4 spawn; 1 powder + base FE per spawn.",
+  "gui.alchemy2048.catalyst.cryo": "Packed ice: right-click to freeze a tile for 3 successful slides.",
+  "gui.alchemy2048.catalyst.spatial": "Ender pearl / chorus fruit: left-click two tiles to swap (1 item). Game Over rescue: once per round.",
+  "gui.alchemy2048.catalyst.locked": "Frozen for %d slides; right-click to release.",
   "gui.alchemy2048.playing": "PLAYING",
   "gui.alchemy2048.presets": "PRESETS",
   "gui.alchemy2048.no_presets_1": "No presets",
