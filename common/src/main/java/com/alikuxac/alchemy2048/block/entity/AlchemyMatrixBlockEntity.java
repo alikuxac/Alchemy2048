@@ -342,13 +342,13 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
 
         boolean menuOpen = hasOpenMenu(serverLevel);
         if (pendingAutomationHarvest && !menuOpen) {
-            if (harvestToOutput(!Grid2048Logic.hasWon(grid))) pendingAutomationHarvest = false;
+            if (harvestToOutput()) pendingAutomationHarvest = false;
         }
         if (menuOpen) return;
 
         if (isGridEmpty() && !automationInventory.getInput().isEmpty()) startAutomatedGame();
         if (gameOver && automationControlled) {
-            if (harvestToOutput(true)) automationControlled = false;
+            if (harvestToOutput()) automationControlled = false;
             return;
         }
         if (risingEdges == 0 || isGridEmpty()) return;
@@ -374,12 +374,15 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         }
     }
 
-    private boolean harvestToOutput(boolean applyGachaFail) {
+    private boolean harvestToOutput() {
         if (level == null || level.isClientSide || isGridEmpty() || safeEjectMode) return false;
         migrateGridIfNeeded();
         if (safeEjectMode) return false;
         Optional<RecipeHolder<EvolutionTreeRecipe>> match = getActiveRecipe();
         EvolutionTreeRecipe recipe = match.map(RecipeHolder::value).orElse(null);
+        int winTier = Math.min((int) Grid2048Logic.WIN_TIER,
+                recipe != null ? recipe.activeLadder().size() : Grid2048Logic.WIN_TIER);
+        boolean applyGachaFail = Grid2048Logic.getMaxTier(grid) < winTier;
         List<ItemStack> rewards = new ArrayList<>(grid.length);
         for (byte tier : grid) {
             if (tier <= 0) {
