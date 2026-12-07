@@ -4,6 +4,13 @@
   "container.alchemy2048.alchemy_matrix": "Alchemy 2048",
   "itemGroup.alchemy2048": "Alchemy 2048",
 
+  "recipe.alchemy2048.evolution_tree": "Evolution trees",
+  "recipe.alchemy2048.starter": "Starter",
+  "recipe.alchemy2048.energy": "Slides: %s–%s FE",
+  "recipe.alchemy2048.tier_energy": "With this as the highest tier: %s FE/slide",
+  "recipe.alchemy2048.loss": "Reset/loss: %s%% per tile",
+  "recipe.alchemy2048.victory": "Win: no loss roll",
+
   "gui.alchemy2048.title": "ALCHEMY 2048 MATRIX",
   "gui.alchemy2048.catalysts": "Catalysts",
   "gui.alchemy2048.catalyst.thermal": "Blaze powder: 50% value-4 spawn; 1 powder + base FE per spawn.",

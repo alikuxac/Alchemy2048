@@ -4,6 +4,13 @@
   "container.alchemy2048.alchemy_matrix": "Алхимия 2048",
   "itemGroup.alchemy2048": "Алхимия 2048",
 
+  "recipe.alchemy2048.evolution_tree": "Деревья эволюции",
+  "recipe.alchemy2048.starter": "Сырьё",
+  "recipe.alchemy2048.energy": "Ход: %s–%s FE",
+  "recipe.alchemy2048.tier_energy": "Если это высший уровень: %s FE/ход",
+  "recipe.alchemy2048.loss": "Сброс/проигрыш: потеря %s%%",
+  "recipe.alchemy2048.victory": "Победа: без потерь",
+
   "gui.alchemy2048.title": "АЛХИМИЧЕСКАЯ МАТРИЦА 2048",
   "gui.alchemy2048.catalysts": "Катализаторы",
   "gui.alchemy2048.catalyst.thermal": "Огненный порошок: 50% шанс плитки со значением 4; расход 1 порошка и базовой FE.",

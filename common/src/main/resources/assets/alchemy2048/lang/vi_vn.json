@@ -4,6 +4,13 @@
   "container.alchemy2048.alchemy_matrix": "Giả Kim 2048",
   "itemGroup.alchemy2048": "Giả Kim 2048",
 
+  "recipe.alchemy2048.evolution_tree": "Cây tiến hóa",
+  "recipe.alchemy2048.starter": "Nguyên liệu",
+  "recipe.alchemy2048.energy": "Mỗi lượt: %s–%s FE",
+  "recipe.alchemy2048.tier_energy": "Khi đây là bậc cao nhất: %s FE/lượt",
+  "recipe.alchemy2048.loss": "Đặt lại/thua: mất %s%% mỗi ô",
+  "recipe.alchemy2048.victory": "Thắng: không mất ô",
+
   "gui.alchemy2048.title": "MA TRẬN GIẢ KIM 2048",
   "gui.alchemy2048.catalysts": "Xúc tác",
   "gui.alchemy2048.catalyst.thermal": "Bột quỷ lửa: 50% sinh ô giá trị 4; tốn 1 bột + FE cơ bản mỗi ô.",

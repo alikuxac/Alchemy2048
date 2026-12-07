@@ -22,7 +22,15 @@ neoForge {
     }
 }
 
+repositories {
+    maven { url = 'https://maven.blamejared.com' }
+    maven { url = 'https://maven.terraformersmc.com/releases' }
+}
+
 dependencies {
+    compileOnly 'mezz.jei:jei-1.21.1-common-api:19.21.0.247'
+    compileOnly('dev.emi:emi-neoforge:1.1.22+1.21.1:api') { transitive = false }
+
     testImplementation files(sourceSets.main.compileClasspath)
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'

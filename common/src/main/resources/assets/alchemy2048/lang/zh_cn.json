@@ -4,6 +4,13 @@
   "container.alchemy2048.alchemy_matrix": "炼金2048",
   "itemGroup.alchemy2048": "炼金2048",
 
+  "recipe.alchemy2048.evolution_tree": "进化树",
+  "recipe.alchemy2048.starter": "原料",
+  "recipe.alchemy2048.energy": "每次滑动：%s–%s FE",
+  "recipe.alchemy2048.tier_energy": "以此为最高等级时：每次滑动 %s FE",
+  "recipe.alchemy2048.loss": "重置/失败：每格损失概率 %s%%",
+  "recipe.alchemy2048.victory": "获胜：无损失判定",
+
   "gui.alchemy2048.title": "炼金2048矩阵",
   "gui.alchemy2048.catalysts": "催化剂",
   "gui.alchemy2048.catalyst.thermal": "烈焰粉：50%概率生成数值4的方块；每次消耗1份烈焰粉和基础FE。",

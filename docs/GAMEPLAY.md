@@ -26,6 +26,10 @@ Above tier 1, the move cost doubles for each tier, up to the machine's energy ca
 
 ## Starting and playing a round
 
+With JEI or EMI installed, look up an evolution tree to see its starting ingredient and ordered tiers. The Alchemy Matrix is the category's workstation. Each tier's tooltip shows the slide cost when that tier is the highest on the board. The display also shows the current reset/loss chance; winning skips that loss roll.
+
+The viewers use the server's synced recipes, including datapack and KubeJS trees, and refresh when recipes reload. Neither viewer is required to play.
+
 1. Put a starting item, such as cobblestone or a sapling, in your inventory.
 2. Right-click the matrix.
 3. Choose an available item progression on the empty board. Scroll to see more choices.
