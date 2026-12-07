@@ -1,31 +1,31 @@
-# Alchemy 2048: Technical Architecture and Security
+# Alchemy 2048: How the matrix works
 
-## 1. Network and State Architecture
+## Using the board
 
-### Client-Server Synchronization
-- Client (`AlchemyMatrixScreen`) sends three payload types:
-  - `SelectPresetPayload`: starts a game with a chosen recipe ID and inventory slot.
-  - `MoveGridPayload`: slides the board in a cardinal direction (`UP`, `DOWN`, `LEFT`, `RIGHT`).
-  - `ClaimPayload`: claims rewards (`MODE_HIGHEST` or `MODE_ALL`).
-- Server: game logic (`Grid2048Logic`), tile generation, score tracking, energy deduction, item spawning, and NBT serialization run on the logical server in `AlchemyMatrixBlockEntity`.
-- Data sync: the client container receives grid state, score, game over status, energy stored, max energy, and next move cost through 23 tracked integer fields in `ContainerData`.
+The matrix remembers the board, its energy, and the items stored inside it. Closing the screen or leaving the area does not clear the round. Saving and reopening the world keeps the board and stored items.
 
-## 2. Exploit Mitigation and Anti-Dupe Measures
+Only one player can use the screen at a time. Close it to let someone else play. The machine also releases access if the player dies, disconnects, or moves too far away. The default distance is 8 blocks.
 
-| Attack Vector | Threat | Mitigation |
-| :--- | :--- | :--- |
-| Piston Displacement | Moving the block entity with pistons during a game desyncs state and duplicates items. | `PushReaction.BLOCK` set in `BlockBehaviour.Properties`. Pistons cannot move the Alchemy Matrix. |
-| Concurrent Moves / Race Condition | Two players send packets simultaneously to duplicate merges or claim twice. | Mutex lock: `activePlayerUUID` restricts grid interaction to one player at a time. Other players receive an in-use notification. |
-| Distance Disconnect Exploitation | Player walks away or disconnects while holding the mutex lock. | Distance check on every access: if the active player exceeds `mutexDistanceBlocks` (default `8.0`), dies, or disconnects, the server clears the lock. |
-| Starter Item Exhaustion / Desync | Player drops starter items mid-game to slide without costs. | Server checks player inventory before each move and removes 1 matching item. If count is 0, the move rejects and alerts the player. Creative mode bypasses deduction. |
-| Tile Overflow | Merging beyond 127 in signed `byte` overflows to `-128`. | `Grid2048Logic` caps merge values at 126 and awards victory at Tier 11. |
-| Block Break Dupe | Breaking the block while transmuting to recover both starter materials and outputs. | `onRemove` in `AlchemyMatrixBlock` triggers `dropInventoryAndRemnants`, dropping all active board tiles as items and clearing the entity. |
-| Packet Spam / Macro Flood | Sending move packets faster than energy tick updates to bypass power costs. | Server verifies energy before each slide. Packets without sufficient energy are dropped without state mutation. |
-| Empty Board Reset Spam | Triggering Claim All on a blank board to cycle server state. | Server enforces `!isGridEmpty()` before allowing Claim All operations. |
-| ItemStack Mutation on Claim | Adding items to player inventory mutates stack count to zero, turning chat hover names to air. | Server snapshots the item's `Component` display name before calling inventory insertion routines. |
+## Moving tiles
 
-## 3. Client Presentation Engine
+A successful move costs energy and one starting item. When you play by hand, that item comes from your inventory. With redstone, it comes from the machine's input slot. Creative players do not spend starting items on moves.
 
-- Tile interpolation: `TileInterpolationEngine` simulates slides and merge transitions locally upon key press. Tiles interpolate over 100 ms via linear lerp.
-- Scale pop: Tiles formed by merging expand to 115% scale for 120 ms to provide tactile feedback without waiting for server network responses.
-- Reactive state reconciler: When `ContainerData` arrives from the server, the client smoothly replaces pending interpolation states with the authoritative grid.
+Moves must be at least two game ticks apart, about a tenth of a second at normal game speed. This limit applies to both keyboard controls and redstone. A move that leaves every tile in place costs nothing.
+
+## Switching between manual and automatic play
+
+Opening the screen pauses redstone moves, automatic starts, and automatic reward collection. Hoppers and pipes keep working. Close the screen before testing a redstone circuit.
+
+Redstone can take over a round you started by hand. After a successful keyboard move, the round returns to manual play. Another successful redstone move takes it over again.
+
+A redstone signal must turn off and on again for each move. Keeping a wire lit does not repeat the move. Signals sent while the screen is open or before the machine is ready for another move are ignored. Loading the area with a wire already lit does not trigger a move either.
+
+## Collecting automatic rewards
+
+When an automatic round wins, the machine puts every tile's reward into its output storage. If the board fills with no moves left, it also collects the rewards, but each tile has a chance to be lost. That chance is 50% by default and can be changed by the server owner.
+
+The machine checks for enough room to hold all rewards before attempting collection. If there is not enough space, the board waits. Use a hopper or pipe to empty the output. Once collection finishes, the machine can start another round if it has enough starting items and energy.
+
+## Breaking the machine
+
+Pistons cannot move the matrix. Breaking it drops its starting item, remaining tiles, unused catalysts, and stored input and output items.

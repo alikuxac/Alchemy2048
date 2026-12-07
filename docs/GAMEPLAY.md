@@ -1,68 +1,110 @@
 # Alchemy 2048: Gameplay
 
-Alchemy 2048 runs a $4 \times 4$ sliding tile matrix inside Minecraft. Players feed starter items (such as cobblestone or saplings) into an Alchemy Matrix block and combine matching tiers to produce higher-tier items up to tier 11 (value 2048).
+Slide tiles on a 4-by-4 board and merge matching pairs to make more valuable items. Each tile has a tier: merging two tier 1 tiles makes a tier 2 tile, and so on. Reach tier 11, worth 2048, to win the round.
 
-## 1. Crafting and Block Properties
+## Crafting
 
-Crafting grid:
-- Center: 1 Crafting Table
-- Top, bottom, left, right: 4 Pistons facing inward
-- Corners: 4 Copper Ingots
+Place a crafting table in the center, four pistons above, below, left, and right, and copper ingots in the corners.
 
-Block behavior:
-- Pickaxe required to break.
-- Piston-proof (`PushReaction.BLOCK`) to prevent movement exploits.
-- Breaking the block drops any active items and remnants on the ground.
+Use a pickaxe to break the matrix. Pistons cannot move it. Breaking it drops the remaining tiles and items stored inside.
 
-## 2. Power Requirements
+## Power and starting items
 
-The block requires Forge Energy (FE) to slide tiles:
-- Buffer capacity: 50,000 FE (default).
-- Max receive rate: 2,500 FE/t (default).
-- Slide cost:
-  $$\text{Cost}(\text{Tier}) = \min(\text{BaseCost} \times 2^{\text{Tier} - 1}, \text{Capacity})$$
-  - Tier 0 and Tier 1: 20 FE
-  - Tier 2: 40 FE
-  - Tier 3: 80 FE
-  - Tier 10: 10,240 FE
-  - Tier 11: 20,480 FE
+The matrix needs Forge Energy (FE), the power used by many modded generators and machines. Connect a compatible power cable. By default, it stores 50,000 FE and accepts up to 2,500 FE per game tick.
 
-If internal FE is lower than the required move cost, moves are rejected and the HUD displays `EMPTY`.
+Starting a round costs one starting item and 20 FE. Each successful move uses another starting item and some energy. The energy cost depends on the highest tile on the board:
 
-## 3. Starting a Game
+| Highest tier | Energy per move |
+| :--- | ---: |
+| 1 | 20 FE |
+| 2 | 40 FE |
+| 3 | 80 FE |
+| 10 | 10,240 FE |
+| 11 | 20,480 FE |
 
-1. Right-click the Alchemy Matrix block.
-2. On an empty board, the matrix area displays a 16-slot preset drawer. Scroll the mouse wheel to navigate pages if more than 16 valid recipes exist.
-3. Select a preset with an available starter item in inventory. The machine consumes 1 starter item, charges the base FE cost, and places two Tier 1 tiles on the board. Creative mode bypasses item consumption.
+Above tier 1, the move cost doubles for each tier, up to the machine's energy capacity. These are the default costs; the server owner can change them. If the machine runs short of energy, it stops moving tiles and shows EMPTY.
 
-## 4. Controls, Animation, and Sound
+## Starting and playing a round
 
-- Movement: `W` (up), `S` (down), `A` (left), `D` (right), or arrow keys.
-- Animations: Tiles slide along their movement vectors using client-side linear interpolation (100 ms duration). Merged tiles expand to 115% scale before returning to standard size.
-- Sound effects: Successful moves trigger mechanical latch sounds. Merges play high-pitch copper strikes that scale with tier. Blocked moves or empty power trigger a steam extinguish hiss.
-- Merging: sliding two identical adjacent tiers merges them into $\text{Tier} + 1$.
-- Spawning: each valid slide consumes 1 starter item from player inventory and spawns a Tier 1 or Tier 2 tile in a free cell. If the player carries 0 starter items, the machine rejects the move. Creative mode bypasses item consumption.
-- Victory: reaching Tier 11 (value 2048) claims all tiles directly without gacha loss and resets the board.
+1. Put a starting item, such as cobblestone or a sapling, in your inventory.
+2. Right-click the matrix.
+3. Choose an available item progression on the empty board. Scroll to see more choices.
+4. Use W, S, A, D or the arrow keys to move up, down, left, or right.
 
-## 5. Claiming Rewards and Game Over
+Choosing a progression spends one starting item and the starting energy cost, then places two tiles on the board. Keep more of the same starting material in your inventory for later moves.
 
-The right-side control panel contains action buttons and status readouts:
-- Extract (Claim Highest): Awards the single highest-tier item on the board and resets the grid. This action has zero failure risk.
-- Reset (Claim All): Only usable during an active game or at Game Over (disabled on an empty board). Converts each board tile into items. In Survival mode, each non-empty tile rolls against `gachaFailRate` (default 50% loss chance) to shatter. Creative mode guarantees a 100% yield.
-- Game Over: Triggers when all 16 cells fill with no valid moves remaining. Displays a red Game Over indicator, changes the status readout to `OVER`, and disables directional inputs until the player claims or resets.
+Each successful move slides the tiles, merges matching pairs, and adds a new tier 1 or tier 2 tile. If you run out of starting items or energy, the board waits. A move that leaves all tiles in place costs nothing. Creative players do not spend starting items on moves.
 
-## 6. Catalysts and Board Modifiers
+## Taking rewards
 
-Two auxiliary slots below the right-hand controls accept blaze powder, packed ice, ender pearls, and chorus fruit. Shift-click a catalyst in your inventory to insert it; shift-click a catalyst slot to retrieve it. Both slots accept any catalyst, and duplicate catalysts do not stack their effects.
+Reaching tier 11 gives you all the board's rewards without a loss roll and clears the board.
 
-- **Thermal catalyst (blaze powder):** Each spawn has a 50% chance of a value-4 tile (internal tier 2), instead of the normal 10%. Each boosted spawn consumes one powder and one additional base FE charge (20 FE by default). This includes both starting tiles. If there is insufficient FE for the boost after paying the normal start or slide cost, the tile spawns normally without consuming powder.
-- **Cryo lock (packed ice):** Right-click an occupied tile to spend one packed ice and freeze it for the next three successful slides. The tile cannot move, merge, be swapped, or be crossed by another tile. A cyan border and countdown show the remaining slides. Only one tile can be frozen at a time. Blocked slides spend nothing and do not advance the countdown; right-click the frozen tile again to release it without a refund.
-- **Spatial swap (ender pearl or chorus fruit):** Left-click an occupied, unfrozen tile, then a different occupied, unfrozen tile to exchange them. The first selection is outlined in gold. A completed swap consumes one pearl or fruit, costs no FE, and does not spawn a tile or advance a freeze countdown. Identical tiers cannot be swapped. Click the selected tile again to cancel. At Game Over, only one completed rescue swap is allowed per round, shared between pearls and chorus fruit. This allowance stays spent even if the same board reaches Game Over again, is reopened, or is saved and reloaded. A new round restores the allowance; ordinary swaps before Game Over do not spend it.
+You can also use the two buttons on the right:
 
-Unused catalysts and an active freeze survive saving and chunk reloads. Claiming rewards, resetting, or recipe migration clears board modifiers while retaining unused catalysts. Breaking the block drops the remaining catalysts along with the normal remnants. Pending swap selections clear on a successful slide, inventory changes, menu close, or reload.
+- Extract gives you the highest-tier item and clears the whole board. The other tiles are discarded.
+- Reset attempts to give you an item for every tile, then clears the board. By default, each tile has a 50% chance of being lost. The server owner can change this chance. Creative players receive every tile.
 
-## 7. Multiplayer and Mutex Locks
+When all 16 spaces fill and no moves remain, the screen shows OVER. Take the rewards or use an ender pearl or chorus fruit for one rescue attempt.
 
-- Mutex lock: `activePlayerUUID` restricts board access to one player. If the current player moves farther than 8 blocks away or disconnects, the server clears the lock.
-- Ownership: the player who starts a board is stored as `boardOwnerUUID`.
-- Anti-sniping: when a non-owner claims another player's board, `coopTaxRatio` (default 50%) destroys a percentage of the items. Setting `enableContributionRatio = true` distributes rewards according to the percentage of total moves each player made.
+## Automation with hoppers and redstone
+
+The machine has one input slot for starting items and 16 output slots for rewards. Hoppers and pipes can fill the input and empty the output. They cannot take starting items back out or put items into the output. Catalysts must be placed by hand.
+
+Start with a button before building a repeating circuit:
+
+1. Point a hopper into the top of the matrix and fill it with a valid starting material.
+2. Place a hopper below the matrix to collect rewards.
+3. Supply power through a compatible cable.
+4. Place a repeater beside the matrix, at the same height, with its output pointing into a side.
+5. Close the machine's screen and press a button connected to the repeater.
+
+The side receiving the signal determines the move:
+
+| Side | Move on the board |
+| :--- | :--- |
+| North | Up |
+| South | Down |
+| West | Left |
+| East | Right |
+
+These directions do not change when you rotate the machine. The top and bottom do not accept move signals.
+
+Each side must turn off before turning on again to request another move. A ring of redstone that stays lit will not keep playing. To repeat moves, use a redstone clock, a circuit that switches power off and on. Use separate wires or delays to pulse different sides in turn.
+
+If several sides turn on together, the machine tries north, south, west, then east, and makes at most one successful move. Leave at least two game ticks between moves, about a tenth of a second at normal game speed. A pulse sent too soon is ignored.
+
+With the screen closed, the machine starts a round when it has enough energy and a starting item inside. It spends one stored item to start and another for each successful move. Redstone can take over a round you started by hand.
+
+An automatic win sends every reward to the output. If an automatic round runs out of moves, the machine collects the board with the usual chance of losing each tile. If there is not enough room for all rewards, it keeps the board and waits for you to empty the output. It starts another round after collection if enough starting items and energy remain.
+
+Opening the screen pauses automatic moves, starts, and reward collection. Hoppers and pipes still work. Close the screen and send a fresh pulse to continue.
+
+## Catalysts
+
+The two slots below the right-hand buttons accept blaze powder, packed ice, ender pearls, and chorus fruit. Shift-click to move them between your inventory and these slots. Using both slots for the same catalyst does not strengthen its effect.
+
+### Blaze powder
+
+Each new tile has a 50% chance of starting at tier 2 instead of the usual 10%. This uses one powder and an extra starting energy charge for each new tile, including the two at the start of a round. If there is not enough extra energy, the machine uses the usual odds and spends no powder.
+
+### Packed ice
+
+Right-click an occupied tile to spend one ice and freeze it for three successful moves. It cannot move, merge, be swapped, or be crossed by other tiles. A cyan border and countdown show the freeze.
+
+Only one tile can be frozen at a time. Blocked moves do not reduce the countdown. Right-click the frozen tile again to release it; the ice is not returned.
+
+### Ender pearls and chorus fruit
+
+Left-click an occupied, unfrozen tile, then another with a different tier to swap them. The first tile gets a gold outline. Click it again to cancel.
+
+A completed swap uses one pearl or fruit. It costs no energy, adds no new tile, and does not reduce a freeze countdown.
+
+At Game Over, you get one rescue swap attempt per round, shared between pearls and fruit. The swap may still leave you with no valid moves. Closing the screen or reloading the world does not give you another attempt. A new round does. Swaps before Game Over do not spend that attempt.
+
+Unused catalysts and frozen tiles survive saves and reloads. Collecting rewards or starting over clears freezes and selections but keeps unused catalysts.
+
+## Multiplayer
+
+Only one player can open a matrix at a time. Closing the screen lets someone else use it. Access also becomes available if the player dies, disconnects, or moves more than 8 blocks away by default.
+
+The player who starts a round owns it. By default, someone else trying to collect rewards has a 50% chance of being refused each item; that tile stays on the board. The server owner can change this chance or replace it with a warning for players who made less than one fifth of the moves. Rewards are not automatically divided between players.

@@ -5,6 +5,7 @@ import com.alikuxac.alchemy2048.config.ServerConfig;
 import com.alikuxac.alchemy2048.core.Direction2048;
 import com.alikuxac.alchemy2048.core.EnergyLogic;
 import com.alikuxac.alchemy2048.core.Grid2048Logic;
+import com.alikuxac.alchemy2048.core.MatrixRedstoneControl;
 import com.alikuxac.alchemy2048.menu.AlchemyMatrixMenu;
 import com.alikuxac.alchemy2048.recipe.EvolutionTreeRecipe;
 import com.alikuxac.alchemy2048.recipe.ModRecipeTypes;
@@ -64,6 +65,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
 
     private final byte[] grid = new byte[Grid2048Logic.CELL_COUNT];
     private final SimpleContainer catalysts = new SimpleContainer(2);
+    private final AutomationInventory automationInventory = new AutomationInventory();
     private int lockedCell = -1;
     private int lockedSlides = 0;
     private int selectedSwapCell = -1;
@@ -81,6 +83,10 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     private final Map<UUID, Integer> playerMoves = new HashMap<>();
     private final Random random = new Random();
     private boolean isInitializing = false;
+    private MatrixRedstoneControl redstoneControl = new MatrixRedstoneControl();
+    private long lastSuccessfulMoveTick = Long.MIN_VALUE;
+    private boolean automationControlled;
+    private boolean pendingAutomationHarvest;
 
     private final AlchemyEnergyStorage energyStorage = new AlchemyEnergyStorage(
             EnergyLogic::getCapacity,
@@ -233,6 +239,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, AlchemyMatrixBlockEntity blockEntity) {
+        blockEntity.tickAutomation(level, pos);
         boolean displayChanged = blockEntity.updateDisplayStack();
         boolean lit = !blockEntity.isGridEmpty();
         if (state.getValue(AlchemyMatrixBlock.LIT) != lit) {
@@ -290,6 +297,123 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
 
     public AlchemyEnergyStorage getEnergyStorage() {
         return energyStorage;
+    }
+
+    public AutomationInventory getAutomationInventory() { return automationInventory; }
+
+    public ItemStack insertAutomationInput(ItemStack stack, boolean simulate) {
+        if (stack.isEmpty()) return ItemStack.EMPTY;
+        Optional<RecipeHolder<EvolutionTreeRecipe>> recipe = findRecipeFor(stack);
+        if (recipe.isEmpty() || (!starterStack.isEmpty() && !recipe.get().value().starter().test(starterStack))) return stack.copy();
+        ItemStack existing = automationInventory.getInput();
+        if (!existing.isEmpty() && !ItemStack.isSameItemSameComponents(existing, stack)) return stack.copy();
+        int room = existing.isEmpty() ? stack.getMaxStackSize() : existing.getMaxStackSize() - existing.getCount();
+        int amount = Math.min(room, stack.getCount());
+        if (amount <= 0) return stack.copy();
+        if (!simulate) {
+            automationInventory.setInput(existing.isEmpty()
+                    ? stack.copyWithCount(amount) : existing.copyWithCount(existing.getCount() + amount));
+            setChanged();
+        }
+        return stack.copyWithCount(stack.getCount() - amount);
+    }
+
+    public ItemStack extractAutomationOutput(int slot, int amount, boolean simulate) {
+        ItemStack extracted = automationInventory.extractOutput(slot, amount, simulate);
+        if (!simulate && !extracted.isEmpty()) setChanged();
+        return extracted;
+    }
+
+    private boolean hasOpenMenu(ServerLevel level) {
+        if (activePlayerUUID == null) return false;
+        Player player = level.getPlayerByUUID(activePlayerUUID);
+        if (player == null || !player.isAlive()
+                || player.distanceToSqr(worldPosition.getX() + .5, worldPosition.getY() + .5, worldPosition.getZ() + .5)
+                > ServerConfig.mutexDistanceBlocks * ServerConfig.mutexDistanceBlocks) {
+            activePlayerUUID = null;
+            return false;
+        }
+        return player.containerMenu instanceof AlchemyMatrixMenu menu && menu.getBlockEntity() == this;
+    }
+
+    private void tickAutomation(Level level, BlockPos pos) {
+        if (!(level instanceof ServerLevel serverLevel)) return;
+        int risingEdges = redstoneControl.update(MatrixRedstoneControl.readSignals(level, pos));
+
+        boolean menuOpen = hasOpenMenu(serverLevel);
+        if (pendingAutomationHarvest && !menuOpen) {
+            if (harvestToOutput(!Grid2048Logic.hasWon(grid))) pendingAutomationHarvest = false;
+        }
+        if (menuOpen) return;
+
+        if (isGridEmpty() && !automationInventory.getInput().isEmpty()) startAutomatedGame();
+        if (gameOver && automationControlled) {
+            if (harvestToOutput(true)) automationControlled = false;
+            return;
+        }
+        if (risingEdges == 0 || isGridEmpty()) return;
+
+        Direction2048[] directions = {Direction2048.UP, Direction2048.DOWN, Direction2048.LEFT, Direction2048.RIGHT};
+        for (int i = 0; i < directions.length; i++) {
+            if ((risingEdges & (1 << i)) != 0 && applyMove(directions[i], null, true)) break;
+        }
+    }
+
+    private void startAutomatedGame() {
+        ItemStack input = automationInventory.getInput();
+        if (input.isEmpty() || this.level == null || energyStorage.getEnergyStored() < EnergyLogic.getBaseCost()) return;
+        starterStack = input.copyWithCount(1);
+        initGridIfMatchingRecipe();
+        if (!isGridEmpty()) {
+            input.shrink(1);
+            automationInventory.setInput(input);
+            automationControlled = true;
+            setChanged();
+        } else {
+            starterStack = ItemStack.EMPTY;
+        }
+    }
+
+    private boolean harvestToOutput(boolean applyGachaFail) {
+        if (level == null || level.isClientSide || isGridEmpty() || safeEjectMode) return false;
+        migrateGridIfNeeded();
+        if (safeEjectMode) return false;
+        Optional<RecipeHolder<EvolutionTreeRecipe>> match = getActiveRecipe();
+        EvolutionTreeRecipe recipe = match.map(RecipeHolder::value).orElse(null);
+        List<ItemStack> rewards = new ArrayList<>(grid.length);
+        for (byte tier : grid) {
+            if (tier <= 0) {
+                rewards.add(ItemStack.EMPTY);
+                continue;
+            }
+            ItemStack reward = recipe != null ? recipe.getItemStackForTier(tier) : ItemStack.EMPTY;
+            if (reward.isEmpty() && tier - 1 < savedLadder.size()) {
+                ResourceLocation id = savedLadder.get(tier - 1);
+                if (BuiltInRegistries.ITEM.containsKey(id)) reward = new ItemStack(BuiltInRegistries.ITEM.get(id));
+            }
+            if (reward.isEmpty()) return false;
+            rewards.add(reward);
+        }
+        if (!automationInventory.canFitAll(rewards)) return false;
+        for (int i = 0; i < grid.length; i++) {
+            if (grid[i] == 0) continue;
+            if (applyGachaFail && random.nextDouble() < ServerConfig.gachaFailRate) {
+                grid[i] = 0;
+                continue;
+            }
+            ItemStack reward = rewards.get(i);
+            automationInventory.insertOutput(reward, false);
+            grid[i] = 0;
+        }
+        score = 0;
+        gameOver = false;
+        safeEjectMode = false;
+        starterStack = ItemStack.EMPTY;
+        savedLadder.clear();
+        gameOverRescueUsed = false;
+        clearBoardModifiers();
+        setChanged();
+        return true;
     }
 
     public byte[] getGrid() {
@@ -360,11 +484,15 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     public Optional<RecipeHolder<EvolutionTreeRecipe>> getActiveRecipe() {
-        if (this.level == null || this.starterStack.isEmpty()) {
+        return findRecipeFor(this.starterStack);
+    }
+
+    protected Optional<RecipeHolder<EvolutionTreeRecipe>> findRecipeFor(ItemStack stack) {
+        if (this.level == null || stack.isEmpty()) {
             return Optional.empty();
         }
         List<RecipeHolder<EvolutionTreeRecipe>> recipes = this.level.getRecipeManager()
-                .getRecipesFor(ModRecipeTypes.EVOLUTION_TREE_TYPE.get(), new SingleRecipeInput(this.starterStack), this.level);
+                .getRecipesFor(ModRecipeTypes.EVOLUTION_TREE_TYPE.get(), new SingleRecipeInput(stack), this.level);
         return recipes.stream()
                 .filter(r -> r.value().isValid())
                 .max(Comparator.comparingInt(a -> a.value().priority()));
@@ -446,9 +574,16 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     public boolean applyMove(Direction2048 direction, @Nullable Player player) {
-        if (direction == null || gameOver || starterStack.isEmpty() || safeEjectMode) {
+        return applyMove(direction, player, false);
+    }
+
+    private boolean applyMove(Direction2048 direction, @Nullable Player player, boolean automated) {
+        if (direction == null || gameOver || starterStack.isEmpty() || safeEjectMode || pendingAutomationHarvest) {
             return false;
         }
+
+        long now = level == null ? Long.MIN_VALUE : level.getGameTime();
+        if (lastSuccessfulMoveTick != Long.MIN_VALUE && now - lastSuccessfulMoveTick < 2) return false;
 
         migrateGridIfNeeded();
 
@@ -464,7 +599,11 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
 
         EvolutionTreeRecipe recipe = match.get().value();
         int starterSlot = -1;
-        if (player != null && !player.getAbilities().instabuild) {
+        ItemStack automationStarter = ItemStack.EMPTY;
+        if (automated) {
+            automationStarter = automationInventory.getInput();
+            if (automationStarter.isEmpty() || !recipe.starter().test(automationStarter)) return false;
+        } else if (player != null && !player.getAbilities().instabuild) {
             var inv = player.getInventory();
             for (int i = 0; i < 36; i++) {
                 ItemStack s = inv.getItem(i);
@@ -485,6 +624,8 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         }
         boolean moved = Grid2048Logic.slideAndMerge(grid, direction, lockedCell);
         if (moved) {
+            lastSuccessfulMoveTick = now;
+            automationControlled = automated;
             selectedSwapCell = -1;
             if (lockedSlides > 0 && --lockedSlides == 0) {
                 lockedCell = -1;
@@ -498,7 +639,10 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
                         occupiedAfter < occupiedBefore ? SoundEvents.PISTON_CONTRACT : SoundEvents.PISTON_EXTEND,
                         SoundSource.BLOCKS, 0.25f, occupiedAfter < occupiedBefore ? 1.2f : 0.9f);
             }
-            if (player != null && !player.getAbilities().instabuild && starterSlot != -1) {
+            if (automated) {
+                automationStarter.shrink(1);
+                automationInventory.setInput(automationStarter);
+            } else if (player != null && !player.getAbilities().instabuild && starterSlot != -1) {
                 player.getInventory().removeItem(starterSlot, 1);
                 if (player.containerMenu instanceof AlchemyMatrixMenu menu) {
                     int menuSlotIndex = (starterSlot < 9) ? (28 + starterSlot) : (starterSlot - 8);
@@ -520,8 +664,8 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             int winTier = Math.min((int) Grid2048Logic.WIN_TIER, match.get().value().activeLadder().size());
 
             if (maxTier >= winTier) {
-
-                boolean fullyClaimed = claimAll(player, false);
+                boolean fullyClaimed = automated ? (pendingAutomationHarvest = true)
+                        : claimAll(player, false);
                 if (this.level instanceof ServerLevel serverLevel) {
                     serverLevel.playSound(null, worldPosition, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 1.0f, 1.0f);
                 }
@@ -538,6 +682,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             this.score = Grid2048Logic.calculateScore(grid);
             if (!Grid2048Logic.canMove(grid)) {
                 this.gameOver = true;
+                if (automated) pendingAutomationHarvest = true;
                 if (player != null) {
                     player.displayClientMessage(Component.translatable("message.alchemy2048.game_over"), true);
                 }
@@ -593,6 +738,8 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             this.starterStack = ItemStack.EMPTY;
             this.savedLadder.clear();
             this.gameOverRescueUsed = false;
+            this.automationControlled = false;
+            this.pendingAutomationHarvest = false;
             clearBoardModifiers();
             setChanged();
         }
@@ -692,6 +839,8 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             this.safeEjectMode = false;
             this.starterStack = ItemStack.EMPTY;
             this.savedLadder.clear();
+            this.automationControlled = false;
+            this.pendingAutomationHarvest = false;
         }
         setChanged();
         return allClaimed;
@@ -741,6 +890,13 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         this.gameOverRescueUsed = false;
         Containers.dropContents(level, pos, catalysts);
         catalysts.clearContent();
+        for (int slot = 0; slot < AutomationInventory.OUTPUT_SLOTS; slot++) {
+            ItemStack stack = automationInventory.extractOutput(slot, Integer.MAX_VALUE, false);
+            if (!stack.isEmpty()) Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), stack);
+        }
+        ItemStack input = automationInventory.getInput();
+        if (!input.isEmpty()) Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), input);
+        automationInventory.clear();
         clearBoardModifiers();
         if (!starterStack.isEmpty()) {
             Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), starterStack);
@@ -782,6 +938,9 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         tag.putBoolean("GameOver", gameOver);
         tag.putBoolean("GameOverRescueUsed", gameOverRescueUsed);
         tag.putBoolean("SafeEject", safeEjectMode);
+        tag.put("AutomationInventory", automationInventory.save(registries));
+        tag.putBoolean("AutomationControlled", automationControlled);
+        tag.putBoolean("PendingAutomationHarvest", pendingAutomationHarvest);
         tag.putInt("Energy", energyStorage.getEnergyStored());
         for (int i = 0; i < catalysts.getContainerSize(); i++) {
             tag.put("Catalyst" + i, catalysts.getItem(i).saveOptional(registries));
@@ -812,6 +971,11 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         }
         isInitializing = true;
         try {
+            automationInventory.load(tag.getCompound("AutomationInventory"), registries);
+            automationControlled = tag.getBoolean("AutomationControlled");
+            pendingAutomationHarvest = tag.getBoolean("PendingAutomationHarvest");
+            redstoneControl = new MatrixRedstoneControl();
+            lastSuccessfulMoveTick = Long.MIN_VALUE;
             if (tag.contains("Grid")) {
                 byte[] loaded = tag.getByteArray("Grid");
                 System.arraycopy(loaded, 0, grid, 0, Math.min(loaded.length, grid.length));
