@@ -151,6 +151,18 @@ public final class Grid2048Logic {
         return false;
     }
 
+    public static boolean canMove(byte[] grid, int lockedCell) {
+        if (grid == null || grid.length != CELL_COUNT) {
+            return false;
+        }
+        for (Direction2048 direction : Direction2048.values()) {
+            if (slideAndMerge(grid.clone(), direction, lockedCell)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static byte getMaxTier(byte[] grid) {
         if (grid == null) {
             return 0;

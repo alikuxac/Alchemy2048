@@ -99,8 +99,8 @@ class AlchemyMatrixDisplayTest {
         entity.loadForTest(displayOnly);
 
         assertArrayEquals(before.getByteArray("Grid"), entity.getGrid());
-        assertEquals(123, entity.getScore());
-        assertTrue(entity.isGameOver());
+        assertEquals(before.getInt("Score"), entity.getScore());
+        assertEquals(before.getBoolean("GameOver"), entity.isGameOver());
         assertEquals(456, entity.getEnergyStorage().getEnergyStored());
         assertTrue(entity.getStarterStack().is(Items.OAK_LOG));
         assertTrue(entity.getDisplayStack().is(Items.GOLD_INGOT));

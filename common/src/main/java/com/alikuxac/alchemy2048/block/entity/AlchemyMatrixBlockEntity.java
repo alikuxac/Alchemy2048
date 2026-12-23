@@ -42,6 +42,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -180,35 +181,45 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     public boolean lockTile(int cell) {
+        if (cell < 0 || cell >= grid.length) return false;
+        byte[] preview = previewGrid();
+        if (preview == null || preview[cell] == 0) return false;
+        int nextLock = Arrays.equals(grid, preview) ? lockedCell : -1;
+        int slot = findCatalyst(CRYO);
+        if (nextLock != cell && (nextLock >= 0 || slot < 0)) return false;
         migrateGridIfNeeded();
-        if (safeEjectMode || starterStack.isEmpty() || cell < 0 || cell >= grid.length || grid[cell] == 0) return false;
         if (lockedCell == cell) {
             clearBoardModifiers();
+            updateGameOver();
             setChanged();
             return true;
         }
-        int slot = findCatalyst(CRYO);
-        if (lockedCell >= 0 || slot < 0) return false;
         catalysts.removeItem(slot, 1);
         lockedCell = cell;
         lockedSlides = 3;
+        updateGameOver();
         setChanged();
         return true;
     }
 
     public boolean selectSwapTile(int cell) {
-        migrateGridIfNeeded();
         int slot = findCatalyst(SPATIAL);
-        if (safeEjectMode || starterStack.isEmpty() || (gameOver && gameOverRescueUsed)
-                || slot < 0 || cell < 0 || cell >= grid.length
-                || grid[cell] == 0 || cell == lockedCell) return false;
+        if (slot < 0 || cell < 0 || cell >= grid.length) return false;
+        byte[] preview = previewGrid();
+        if (preview == null) return false;
+        boolean remapped = !Arrays.equals(grid, preview);
+        int nextLock = remapped ? -1 : lockedCell;
+        int selection = remapped ? -1 : selectedSwapCell;
+        if ((!Grid2048Logic.canMove(preview, nextLock) && gameOverRescueUsed)
+                || preview[cell] == 0 || cell == nextLock
+                || (selection >= 0 && selection != cell && preview[selection] == preview[cell])) return false;
+        migrateGridIfNeeded();
         if (selectedSwapCell == cell) {
             selectedSwapCell = -1;
         } else if (selectedSwapCell < 0) {
             selectedSwapCell = cell;
         } else {
             int from = selectedSwapCell;
-            if (grid[from] == grid[cell]) return false;
             gameOverRescueUsed |= gameOver;
             byte tier = grid[from];
             grid[from] = grid[cell];
@@ -216,7 +227,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             catalysts.removeItem(slot, 1);
             selectedSwapCell = -1;
             score = Grid2048Logic.calculateScore(grid);
-            gameOver = !Grid2048Logic.canMove(grid);
+            updateGameOver();
         }
         setChanged();
         return true;
@@ -226,6 +237,24 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         lockedCell = -1;
         lockedSlides = 0;
         selectedSwapCell = -1;
+    }
+
+    private void updateGameOver() {
+        gameOver = !isGridEmpty() && !Grid2048Logic.canMove(grid, lockedCell);
+    }
+
+    private byte[] previewGrid() {
+        if (level != null && level.isClientSide) return null;
+        Optional<RecipeHolder<EvolutionTreeRecipe>> match = getActiveRecipe();
+        if (starterStack.isEmpty() || match.isEmpty() || !match.get().value().isValid()) return null;
+        byte[] preview = grid.clone();
+        if (level != null) EvolutionTreeRecipe.remapGrid(preview, savedLadder, match.get().value());
+        return preview;
+    }
+
+    private boolean canUseMenu(Player player) {
+        return player.containerMenu instanceof AlchemyMatrixMenu menu
+                && menu.getBlockEntity() == this && menu.stillValid(player);
     }
 
     private void spawnTile() {
@@ -522,9 +551,11 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         if (remapped) {
             clearBoardModifiers();
             this.score = Grid2048Logic.calculateScore(grid);
-            this.gameOver = !Grid2048Logic.canMove(grid);
             setChanged();
         }
+        boolean wasGameOver = gameOver;
+        updateGameOver();
+        if (wasGameOver != gameOver) setChanged();
 
         syncSavedLadder(recipe);
     }
@@ -581,21 +612,23 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     private boolean applyMove(Direction2048 direction, @Nullable Player player, boolean automated) {
-        if (direction == null || gameOver || starterStack.isEmpty() || safeEjectMode || pendingAutomationHarvest) {
+        if (direction == null || starterStack.isEmpty() || pendingAutomationHarvest
+                || (player != null && !canUseMenu(player))) {
             return false;
         }
 
         long now = level == null ? Long.MIN_VALUE : level.getGameTime();
         if (lastSuccessfulMoveTick != Long.MIN_VALUE && now - lastSuccessfulMoveTick < 2) return false;
 
-        migrateGridIfNeeded();
-
         Optional<RecipeHolder<EvolutionTreeRecipe>> match = getActiveRecipe();
         if (match.isEmpty() || !match.get().value().isValid()) {
             return false;
         }
 
-        int moveCost = EnergyLogic.calculateMoveCost(Grid2048Logic.getMaxTier(grid));
+        byte[] preview = previewGrid();
+        if (preview == null) return false;
+        int nextLock = Arrays.equals(grid, preview) ? lockedCell : -1;
+        int moveCost = EnergyLogic.calculateMoveCost(Grid2048Logic.getMaxTier(preview));
         if (this.energyStorage.getEnergyStored() < moveCost) {
             return false;
         }
@@ -622,11 +655,13 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
         }
 
         int occupiedBefore = 0;
-        for (byte tier : grid) {
+        for (byte tier : preview) {
             if (tier > 0) occupiedBefore++;
         }
-        boolean moved = Grid2048Logic.slideAndMerge(grid, direction, lockedCell);
+        boolean moved = Grid2048Logic.slideAndMerge(preview, direction, nextLock);
         if (moved) {
+            migrateGridIfNeeded();
+            System.arraycopy(preview, 0, grid, 0, grid.length);
             lastSuccessfulMoveTick = now;
             automationControlled = automated;
             selectedSwapCell = -1;
@@ -667,6 +702,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             int winTier = Math.min((int) Grid2048Logic.WIN_TIER, match.get().value().activeLadder().size());
 
             if (maxTier >= winTier) {
+                updateGameOver();
                 boolean fullyClaimed = automated ? (pendingAutomationHarvest = true)
                         : claimAll(player, false);
                 if (this.level instanceof ServerLevel serverLevel) {
@@ -683,8 +719,8 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
 
             spawnTile();
             this.score = Grid2048Logic.calculateScore(grid);
-            if (!Grid2048Logic.canMove(grid)) {
-                this.gameOver = true;
+            updateGameOver();
+            if (gameOver) {
                 if (automated) pendingAutomationHarvest = true;
                 if (player != null) {
                     player.displayClientMessage(Component.translatable("message.alchemy2048.game_over"), true);
@@ -699,7 +735,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     public void claimHighest(@Nullable Player player) {
-        if (level == null || level.isClientSide) return;
+        if (level == null || level.isClientSide || (player != null && !canUseMenu(player))) return;
         if (isClaimBlockedByMissingRecipe(player)) return;
 
         migrateGridIfNeeded();
@@ -749,7 +785,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     private boolean isClaimBlockedByMissingRecipe(@Nullable Player player) {
-        if (!safeEjectMode) {
+        if (getActiveRecipe().filter(match -> match.value().isValid()).isPresent()) {
             return false;
         }
         if (player != null) {
@@ -763,7 +799,7 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
     }
 
     public boolean claimAll(@Nullable Player player, boolean applyGachaFail) {
-        if (level == null || level.isClientSide) return false;
+        if (level == null || level.isClientSide || (player != null && !canUseMenu(player))) return false;
         if (isGridEmpty()) return false;
         if (isClaimBlockedByMissingRecipe(player)) return false;
 
@@ -844,6 +880,9 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             this.savedLadder.clear();
             this.automationControlled = false;
             this.pendingAutomationHarvest = false;
+        } else {
+            this.score = Grid2048Logic.calculateScore(grid);
+            updateGameOver();
         }
         setChanged();
         return allClaimed;
@@ -979,9 +1018,13 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
             pendingAutomationHarvest = tag.getBoolean("PendingAutomationHarvest");
             redstoneControl = new MatrixRedstoneControl();
             lastSuccessfulMoveTick = Long.MIN_VALUE;
+            Arrays.fill(grid, (byte) 0);
             if (tag.contains("Grid")) {
                 byte[] loaded = tag.getByteArray("Grid");
                 System.arraycopy(loaded, 0, grid, 0, Math.min(loaded.length, grid.length));
+            }
+            for (int i = 0; i < grid.length; i++) {
+                if (grid[i] < 0) grid[i] = 0;
             }
             for (int i = 0; i < catalysts.getContainerSize(); i++) {
                 catalysts.setItem(i, ItemStack.parseOptional(registries, tag.getCompound("Catalyst" + i)));
@@ -993,16 +1036,14 @@ public class AlchemyMatrixBlockEntity extends BlockEntity implements MenuProvide
                 lockedCell = cell;
                 lockedSlides = slides;
             }
-            score = tag.getInt("Score");
-            gameOver = tag.getBoolean("GameOver");
+            score = Grid2048Logic.calculateScore(grid);
+            updateGameOver();
             gameOverRescueUsed = tag.getBoolean("GameOverRescueUsed");
             safeEjectMode = tag.getBoolean("SafeEject");
-            if (tag.hasUUID("BoardOwner")) {
-                boardOwnerUUID = tag.getUUID("BoardOwner");
-            }
-            if (tag.contains("Energy")) {
-                energyStorage.setEnergy(tag.getInt("Energy"));
-            }
+            boardOwnerUUID = tag.hasUUID("BoardOwner") ? tag.getUUID("BoardOwner") : null;
+            activePlayerUUID = null;
+            playerMoves.clear();
+            energyStorage.setEnergy(tag.getInt("Energy"));
             if (tag.contains("Starter")) {
                 starterStack = ItemStack.parseOptional(registries, tag.getCompound("Starter"));
             } else {

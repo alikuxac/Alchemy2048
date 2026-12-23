@@ -175,6 +175,19 @@ public class Grid2048LogicTest {
     }
 
     @Test
+    void frozenTilePreventsGameOverCheckFromCountingBlockedMerge() {
+        byte[] grid = new byte[]{
+                1, 1, 3, 4,
+                5, 6, 7, 8,
+                9, 10, 11, 12,
+                13, 14, 15, 16
+        };
+
+        assertTrue(Grid2048Logic.canMove(grid));
+        assertFalse(Grid2048Logic.canMove(grid, 1));
+    }
+
+    @Test
     void thermalSpawnPromotesTheSameRollAndDoesNothingOnAFullBoard() {
         Random roll = new Random() {
             @Override public int nextInt(int bound) { return 0; }

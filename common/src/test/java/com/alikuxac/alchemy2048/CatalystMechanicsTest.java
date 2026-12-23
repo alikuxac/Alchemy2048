@@ -11,8 +11,11 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.MenuType;
@@ -26,6 +29,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import sun.misc.Unsafe;
 
 import java.util.List;
 import java.util.Optional;
@@ -104,6 +108,95 @@ class CatalystMechanicsTest {
     }
 
     @Test
+    void cryoRecomputesGameOverWhenTheOnlyMergeIsFrozenAndWhenReleased() {
+        TestEntity entity = newEntity();
+        byte[] board = {1, 1, 3, 4, 2, 3, 4, 5, 3, 4, 5, 6, 4, 5, 6, 7};
+        System.arraycopy(board, 0, entity.getGrid(), 0, board.length);
+        entity.getCatalysts().setItem(0, new ItemStack(Items.PACKED_ICE));
+        assertTrue(entity.lockTile(0));
+        assertTrue(entity.isGameOver());
+        assertFalse(entity.applyMove(Direction2048.LEFT));
+        assertEquals(3, entity.data().get(25));
+        assertTrue(entity.lockTile(0));
+        assertFalse(entity.isGameOver());
+        assertTrue(entity.applyMove(Direction2048.LEFT));
+    }
+
+    @Test
+    void moveChecksGameOverAfterCryoExpiresAndAfterTheNewTileSpawns() {
+        for (int slides : List.of(1, 2)) {
+            TestEntity entity = newEntity();
+            CompoundTag tag = entity.save();
+            tag.putByteArray("Grid", new byte[]{1, 0, 3, 4, 1, 2, 3, 4, 2, 3, 4, 5, 3, 4, 5, 6});
+            tag.putInt("LockedCell", 0);
+            tag.putInt("LockedSlides", slides);
+            entity.load(tag);
+            assertTrue(entity.applyMove(Direction2048.LEFT));
+            assertEquals(slides > 1, entity.isGameOver());
+            assertEquals(slides - 1, entity.data().get(25));
+            assertEquals(slides > 1 ? 0 : -1, entity.data().get(24));
+        }
+    }
+
+    @Test
+    void savesDeriveGameOverFromTheBoardAndValidatedLockAndClearReusedState() {
+        TestEntity entity = newEntity();
+        CompoundTag tag = entity.save();
+        tag.putByteArray("Grid", new byte[]{1, 1, 3, 4, 2, 3, 4, 5, 3, 4, 5, 6, 4, 5, 6, 7});
+        tag.remove("GameOver");
+        tag.putInt("LockedCell", 0);
+        tag.putInt("LockedSlides", 3);
+        entity.load(tag);
+        assertTrue(entity.isGameOver(), "Old saves need no new game-over data");
+        for (int slides : List.of(0, -1, 4)) {
+            tag.putInt("LockedSlides", slides);
+            tag.putBoolean("GameOver", true);
+            entity.load(tag);
+            assertFalse(entity.isGameOver(), "Invalid or expired locks must not block the merge");
+            assertEquals(-1, entity.data().get(24));
+        }
+        tag.putInt("LockedSlides", 3);
+        for (int cell : List.of(-1, 16)) {
+            tag.putInt("LockedCell", cell);
+            entity.load(tag);
+            assertFalse(entity.isGameOver());
+            assertEquals(-1, entity.data().get(24));
+        }
+        tag.putInt("LockedCell", 0);
+        tag.putByteArray("Grid", new byte[]{-1, 2});
+        entity.load(tag);
+        assertEquals(-1, entity.data().get(24));
+        assertEquals(2, entity.getGrid()[1]);
+        assertEquals(4, entity.getScore());
+        entity.load(new CompoundTag());
+        assertTrue(entity.isGridEmpty());
+        assertFalse(entity.isGameOver());
+        assertEquals(0, entity.getEnergyStorage().getEnergyStored());
+    }
+
+    @Test
+    void recipeRemapRecomputesGameOverAndClearsCryo() throws ReflectiveOperationException {
+        TestEntity entity = newEntity();
+        CompoundTag tag = entity.save();
+        tag.putByteArray("Grid", new byte[]{1, 2, 1, 2, 2, 1, 2, 1, 1, 2, 1, 2, 2, 1, 2, 1});
+        ListTag ladder = new ListTag();
+        ladder.add(StringTag.valueOf("minecraft:cobblestone"));
+        ladder.add(StringTag.valueOf("removed:stone"));
+        tag.put("Ladder", ladder);
+        tag.putInt("LockedCell", 0);
+        tag.putInt("LockedSlides", 3);
+        entity.load(tag);
+        assertTrue(entity.isGameOver());
+        var field = Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        entity.setLevel((ServerLevel) ((Unsafe) field.get(null)).allocateInstance(ServerLevel.class));
+        entity.migrateGridIfNeeded();
+        assertFalse(entity.isGameOver());
+        assertEquals(-1, entity.data().get(24));
+        assertEquals(32, entity.getScore());
+    }
+
+    @Test
     void thermalChargesOnePowderAndBaseEnergyPerSpawnAndFallsBackWhenUnpowered() {
         TestEntity entity = newEntity();
         entity.getCatalysts().setItem(0, new ItemStack(Items.BLAZE_POWDER, 2));
@@ -165,6 +258,21 @@ class CatalystMechanicsTest {
         assertFalse(entity.selectSwapTile(5));
         assertEquals(2, entity.getGrid()[1]);
         assertEquals(3, entity.getGrid()[5]);
+    }
+
+    @Test
+    void spatialSwapDoesNotCountAMergeThatIsStillBlockedByCryo() {
+        TestEntity entity = newEntity();
+        byte[] board = {1, 2, 3, 4, 2, 3, 4, 5, 3, 4, 5, 6, 4, 5, 6, 1};
+        System.arraycopy(board, 0, entity.getGrid(), 0, board.length);
+        entity.getCatalysts().setItem(0, new ItemStack(Items.PACKED_ICE));
+        entity.getCatalysts().setItem(1, new ItemStack(Items.ENDER_PEARL));
+        assertTrue(entity.lockTile(0));
+        assertTrue(entity.selectSwapTile(1));
+        assertTrue(entity.selectSwapTile(15));
+        assertTrue(entity.isGameOver());
+        assertTrue(entity.lockTile(0));
+        assertFalse(entity.isGameOver());
     }
 
     @Test
@@ -310,6 +418,7 @@ class CatalystMechanicsTest {
     private static class TestEntity extends AlchemyMatrixBlockEntity {
         TestEntity() { super(BlockPos.ZERO, Blocks.FURNACE.defaultBlockState()); }
         @Override public Optional<RecipeHolder<EvolutionTreeRecipe>> getActiveRecipe() { return Optional.of(recipe); }
+        @Override public void setChanged() { }
         ContainerData data() { return dataAccess; }
         CompoundTag save() { CompoundTag tag = new CompoundTag(); saveAdditional(tag, registries); return tag; }
         void load(CompoundTag tag) { loadAdditional(tag, registries); }

@@ -165,8 +165,8 @@ public class AlchemyMatrixMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (player == null || blockEntity == null || player.level().isClientSide || !stillValid(player)
-                || id < 0 || id >= Grid2048Logic.CELL_COUNT * 2) return false;
+        if (player == null || blockEntity == null || id < 0 || id >= Grid2048Logic.CELL_COUNT * 2
+                || player.containerMenu != this || player.level().isClientSide || !stillValid(player)) return false;
         boolean changed = id < Grid2048Logic.CELL_COUNT
                 ? blockEntity.lockTile(id)
                 : blockEntity.selectSwapTile(id - Grid2048Logic.CELL_COUNT);
@@ -231,9 +231,11 @@ public class AlchemyMatrixMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player player) {
         if (blockEntity != null) {
+            if (player == null || !player.isAlive() || player.isSpectator() || blockEntity.isRemoved()
+                    || blockEntity.getLevel() == null || player.level() != blockEntity.getLevel()) return false;
             BlockPos pos = blockEntity.getBlockPos();
             boolean inRange = player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) <= 64.0D;
-            return inRange && blockEntity.canPlayerAccess(player);
+            return inRange && player.level().getBlockEntity(pos) == blockEntity && blockEntity.canPlayerAccess(player);
         }
         return true;
     }
