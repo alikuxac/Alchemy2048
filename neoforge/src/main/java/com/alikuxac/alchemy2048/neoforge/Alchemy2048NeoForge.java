@@ -41,9 +41,9 @@ public class Alchemy2048NeoForge {
     }
 
     private static void onConfigLoad(ModConfigEvent event) {
-        if (event.getConfig().getType() == ModConfig.Type.SERVER) {
+        if (event.getConfig().getSpec() == NeoForgeConfigs.SERVER_SPEC) {
             ServerConfig.syncFromSpec();
-        } else if (event.getConfig().getType() == ModConfig.Type.CLIENT) {
+        } else if (event.getConfig().getSpec() == NeoForgeConfigs.CLIENT_SPEC) {
             ClientConfig.syncFromSpec();
         }
     }

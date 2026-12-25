@@ -54,7 +54,15 @@ configurations {
 dependencies {
     minecraft "net.minecraftforge:forge:${rootProject.minecraft_version}-${rootProject.forge_version}"
     commonClasses project(':common')
+    testImplementation project(':common')
+    testImplementation files(sourceSets.main.compileClasspath)
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
+
+sourceSets.test.java.srcDir project(':common').file('src/loaderTest/java')
+test { useJUnitPlatform() }
 
 tasks.named('compileJava') {
     classpath += configurations.commonClasses

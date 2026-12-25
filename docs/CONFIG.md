@@ -35,7 +35,7 @@ File path: `config/alchemy2048-server.toml` (or the world save directory). Optio
 
 File path: `config/alchemy2048-client.toml`.
 
-GUI buttons for theme (`🎨`) and numbering (`#`) modify the active session only. Changes must be saved to `alchemy2048-client.toml` to persist across restarts.
+GUI buttons for theme (`🎨`) and numbering (`#`) save immediately to `alchemy2048-client.toml` on Forge and NeoForge. Choices survive closing the GUI and restarting the client. If saving fails, the GUI shows and narrates an error; the selected appearance still applies for the current session. Missing or invalid values use the existing defaults.
 
 | Parameter | Type | Default | Options | Description |
 | :--- | :--- | :--- | :--- | :--- |

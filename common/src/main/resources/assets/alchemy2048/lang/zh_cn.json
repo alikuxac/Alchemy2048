@@ -38,6 +38,7 @@
   "gui.alchemy2048.cost_fe": "%d FE/步",
   "gui.alchemy2048.over": "已结束",
   "gui.alchemy2048.empty": "能量不足",
+  "gui.alchemy2048.low_energy": "能量不足",
   "gui.alchemy2048.inventory_count": "背包存量: %d",
   "gui.alchemy2048.missing_starter": "缺少启动物品（背包中为0）",
   "gui.alchemy2048.progression_ladder": "进化阶梯:",
@@ -60,6 +61,13 @@
   "gui.alchemy2048.display.exponential": "指数数值 (2, 4, 8...)",
   "gui.alchemy2048.display.tier_index": "等阶编号 (T1, T2...)",
   "gui.alchemy2048.display.none": "仅显示图标",
+
+  "gui.alchemy2048.controls": "Tab：聚焦控件；Enter 或空格：激活；Esc：关闭。WASD：滑动。未聚焦控件时方向键可滑动。滚轮或 Page Up/Down：预设翻页。点击预设开始。",
+  "gui.alchemy2048.config_save_failed": "保存失败。设置仅在本次会话中生效。",
+  "gui.alchemy2048.preset_page": "预设第 %s / %s 页（滚轮或 Page Up/Down）",
+  "gui.alchemy2048.catalyst.selected": "已选择交换；点击另一个方块。",
+  "gui.alchemy2048.no_valid_move": "无法向该方向滑动。",
+  "gui.alchemy2048.insufficient_energy": "需要 %s FE",
 
   "message.alchemy2048.in_use": "该机器正在被其他玩家使用！",
   "message.alchemy2048.victory": "§6§l[炼金2048] 胜利！达成2048！已自动领取所有物品！",

@@ -52,7 +52,14 @@ neoForge {
 
 dependencies {
     implementation project(':common')
+    testImplementation files(sourceSets.main.compileClasspath)
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
+
+sourceSets.test.java.srcDir project(':common').file('src/loaderTest/java')
+test { useJUnitPlatform() }
 
 tasks.named('jar', Jar) {
     archiveFileName = "${rootProject.mod_id}-${rootProject.mod_version}+mc${rootProject.minecraft_version}-neoforge.jar"

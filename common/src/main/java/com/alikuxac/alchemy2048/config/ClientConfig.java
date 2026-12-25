@@ -15,6 +15,7 @@ public final class ClientConfig {
     public static Supplier<String> numberDisplaySpec = () -> TileNumberDisplay.EXPONENTIAL.getId();
     public static Supplier<Boolean> playUiSoundsSpec = () -> true;
     public static Supplier<Boolean> showTileTooltipSpec = () -> true;
+    public static Runnable saveToSpec = () -> {};
 
     private ClientConfig() {}
 
@@ -38,5 +39,6 @@ public final class ClientConfig {
         numberDisplaySpec = () -> TileNumberDisplay.EXPONENTIAL.getId();
         playUiSoundsSpec = () -> true;
         showTileTooltipSpec = () -> true;
+        saveToSpec = () -> {};
     }
 }

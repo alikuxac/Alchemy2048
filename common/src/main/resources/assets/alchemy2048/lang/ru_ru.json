@@ -38,6 +38,7 @@
   "gui.alchemy2048.cost_fe": "%d FE/ход",
   "gui.alchemy2048.over": "КОНЕЦ",
   "gui.alchemy2048.empty": "НЕТ FE",
+  "gui.alchemy2048.low_energy": "МАЛО FE",
   "gui.alchemy2048.inventory_count": "В инвентаре: %d",
   "gui.alchemy2048.missing_starter": "Нет стартового предмета в инвентаре",
   "gui.alchemy2048.progression_ladder": "Цепочка эволюции:",
@@ -60,6 +61,13 @@
   "gui.alchemy2048.display.exponential": "Степени (2, 4, 8...)",
   "gui.alchemy2048.display.tier_index": "Уровни (T1, T2...)",
   "gui.alchemy2048.display.none": "Только значки",
+
+  "gui.alchemy2048.controls": "Tab: выбор кнопки; Enter или пробел: нажать; Esc: закрыть. WASD: сдвиг. Стрелки сдвигают плитки, когда кнопка не выбрана. Колесо или Page Up/Down: страницы пресетов. Нажмите пресет для начала.",
+  "gui.alchemy2048.config_save_failed": "Ошибка сохранения. Настройки действуют только в этом сеансе.",
+  "gui.alchemy2048.preset_page": "Страница пресетов %s из %s (колесо или Page Up/Down)",
+  "gui.alchemy2048.catalyst.selected": "Выбрана для обмена; нажмите другую плитку.",
+  "gui.alchemy2048.no_valid_move": "В эту сторону сдвиг невозможен.",
+  "gui.alchemy2048.insufficient_energy": "Требуется %s FE",
 
   "message.alchemy2048.in_use": "Этот блок сейчас используется другим игроком!",
   "message.alchemy2048.victory": "§6§l[Алхимия 2048] ПОБЕДА! Достигнуто 2048! Все предметы получены!",

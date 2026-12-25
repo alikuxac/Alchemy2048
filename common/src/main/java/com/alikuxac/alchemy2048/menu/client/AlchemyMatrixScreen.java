@@ -1,5 +1,6 @@
 package com.alikuxac.alchemy2048.menu.client;
 
+import com.alikuxac.alchemy2048.Alchemy2048Common;
 import com.alikuxac.alchemy2048.block.entity.AlchemyMatrixBlockEntity;
 import com.alikuxac.alchemy2048.config.ClientConfig;
 import com.alikuxac.alchemy2048.core.Direction2048;
@@ -78,11 +79,10 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
     private static final Component GAME_OVER_COMP = Component.translatable("gui.alchemy2048.game_over");
     private static final Component CLAIM_REWARDS_COMP = Component.translatable("gui.alchemy2048.claim_rewards");
     private static final Component SELECT_PRESET_COMP = Component.translatable("gui.alchemy2048.select_preset");
-    private static final Component TO_START_COMP = Component.translatable("gui.alchemy2048.to_start");
     private static final Component NO_PRESETS_1_COMP = Component.translatable("gui.alchemy2048.no_presets_1");
     private static final Component NO_PRESETS_2_COMP = Component.translatable("gui.alchemy2048.no_presets_2");
     private static final Component OVER_COMP = Component.translatable("gui.alchemy2048.over");
-    private static final Component EMPTY_COMP = Component.translatable("gui.alchemy2048.empty");
+    private static final Component LOW_ENERGY_COMP = Component.translatable("gui.alchemy2048.low_energy");
     private static final Component EXTRACT_COMP = Component.translatable("gui.alchemy2048.extract");
     private static final Component RESET_COMP = Component.translatable("gui.alchemy2048.reset");
     private static final Component CATALYSTS_COMP = Component.translatable("gui.alchemy2048.catalysts");
@@ -105,6 +105,7 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
     ) {}
 
     private final List<AvailablePreset> availablePresets = new ArrayList<>();
+    private final PresetBrowserState presetState = new PresetBrowserState();
     private final TileInterpolationEngine interpolationEngine = new TileInterpolationEngine();
     private final byte[] currentGridBuffer = new byte[Grid2048Logic.CELL_COUNT];
     private final List<Component> reusableTooltipList = new ArrayList<>(16);
@@ -122,7 +123,8 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
     private long lastFrameTimeMs = 0;
     private int cachedCostValue = -1;
     private String cachedCostString = "";
-    private int presetPage = 0;
+    private Component statusMessage = Component.empty();
+    private int statusTicks;
 
     public AlchemyMatrixScreen(AlchemyMatrixMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -152,28 +154,67 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
                 Component.literal("🎨"),
                 btn -> {
                     ClientConfig.theme = ClientConfig.theme.next();
+                    saveClientConfig();
                     updateThemeTooltip();
                     playUiClick();
                 }
-        ).bounds(leftPos + imageWidth - 17, topPos + 4, 12, 12).build());
+        ).bounds(leftPos + imageWidth - 17, topPos + 4, 12, 12)
+                .createNarration(message -> Component.translatable("gui.alchemy2048.theme.tooltip",
+                        Component.translatable(ClientConfig.theme.getDisplayNameKey()))).build());
         updateThemeTooltip();
 
         this.displayModeButton = this.addRenderableWidget(Button.builder(
                 Component.literal("#"),
                 btn -> {
                     ClientConfig.numberDisplay = ClientConfig.numberDisplay.next();
+                    saveClientConfig();
                     updateDisplayModeTooltip();
                     playUiClick();
                 }
-        ).bounds(leftPos + imageWidth - 31, topPos + 4, 12, 12).build());
+        ).bounds(leftPos + imageWidth - 31, topPos + 4, 12, 12)
+                .createNarration(message -> Component.translatable("gui.alchemy2048.display.tooltip",
+                        Component.translatable(ClientConfig.numberDisplay.getTranslationKey()))).build());
         updateDisplayModeTooltip();
 
         updateAvailablePresets();
+        checkRecipeCache();
+        updateActionButtons();
     }
 
     @Override
     protected void setInitialFocus() {
         setFocused(null);
+    }
+
+    @Override
+    public Component getNarrationMessage() {
+        Component state = menu.isGridEmpty()
+                ? (availablePresets.isEmpty() ? NO_PRESETS_1_COMP : SELECT_PRESET_COMP)
+                : menu.isGameOver() ? GAME_OVER_COMP
+                : !menu.hasEnoughEnergy() ? Component.translatable("gui.alchemy2048.insufficient_energy", menu.getNextMoveCost())
+                : Component.translatable("gui.alchemy2048.playing");
+        return super.getNarrationMessage().copy().append(". ").append(state).append(". ")
+                .append(Component.translatable("gui.alchemy2048.controls"));
+    }
+
+    private void saveClientConfig() {
+        try {
+            ClientConfig.saveToSpec.run();
+        } catch (RuntimeException exception) {
+            Alchemy2048Common.LOGGER.error("Could not save client display settings", exception);
+            showStatus(Component.translatable("gui.alchemy2048.config_save_failed"));
+        }
+    }
+
+    private void showStatus(Component message) {
+        statusMessage = message;
+        statusTicks = 60;
+        if (minecraft != null) minecraft.getNarrator().sayNow(message);
+    }
+
+    private void updateActionButtons() {
+        extractButton.active = !menu.isGridEmpty();
+        resetButton.active = !menu.isGridEmpty();
     }
 
     private void updateThemeTooltip() {
@@ -226,18 +267,23 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
     @Override
     protected void containerTick() {
         super.containerTick();
-        if (menu.isGridEmpty()) {
-            updateAvailablePresets();
+        if (statusTicks > 0) statusTicks--;
+        updateActionButtons();
+        if (presetState.tick()) {
+            checkRecipeCache();
+            if (menu.isGridEmpty()) updateAvailablePresets();
+            updateThemeTooltip();
+            updateDisplayModeTooltip();
         }
     }
 
     private void checkRecipeCache() {
         ItemStack starter = menu.getStarterStack();
-        boolean starterChanged = !ItemStack.matches(starter, cachedStarter);
-        if (starterChanged || (cachedRecipe == null && !starter.isEmpty())) {
+        EvolutionTreeRecipe recipe = resolveRecipe(starter);
+        if (!ItemStack.matches(starter, cachedStarter) || recipe != cachedRecipe) {
             cachedStarter = starter.copy();
             tierStackCache.clear();
-            cachedRecipe = resolveRecipe(cachedStarter);
+            cachedRecipe = recipe;
         }
     }
 
@@ -280,13 +326,18 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
     private void updateAvailablePresets() {
         availablePresets.clear();
         if (minecraft == null || minecraft.level == null || minecraft.player == null) {
+            presetState.refreshed(0);
             return;
         }
 
         Collection<RecipeHolder<EvolutionTreeRecipe>> allRecipes = minecraft.level.getRecipeManager()
                 .getAllRecipesFor(ModRecipeTypes.EVOLUTION_TREE_TYPE.get());
-        Inventory inv = minecraft.player.getInventory();
+        availablePresets.addAll(findAvailablePresets(allRecipes, minecraft.player.getInventory()));
+        presetState.refreshed(availablePresets.size());
+    }
 
+    static List<AvailablePreset> findAvailablePresets(Collection<RecipeHolder<EvolutionTreeRecipe>> allRecipes, Inventory inv) {
+        List<AvailablePreset> availablePresets = new ArrayList<>();
         for (RecipeHolder<EvolutionTreeRecipe> holder : allRecipes) {
             EvolutionTreeRecipe recipe = holder.value();
             if (!recipe.isValid()) continue;
@@ -319,11 +370,12 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
         }
 
         availablePresets.sort((a, b) -> Integer.compare(b.count(), a.count()));
+        return availablePresets;
     }
 
     @Override
     protected void renderBg(GuiGraphics guiGraphics, float partialTick, int mouseX, int mouseY) {
-        checkRecipeCache();
+        if (!ItemStack.matches(menu.getStarterStack(), cachedStarter)) checkRecipeCache();
 
         long now = Util.getMillis();
         long elapsedMs = lastFrameTimeMs > 0 ? (now - lastFrameTimeMs) : 16;
@@ -381,6 +433,7 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
                     guiGraphics.drawString(font, String.valueOf(menu.getLockedSlides()), cx + 1, cy + 1, FE_ACTIVE_COLOR, true);
                 } else if (menu.getSelectedSwapCell() == i) {
                     guiGraphics.renderOutline(cx, cy, CELL_SIZE, CELL_SIZE, 0xFFFFCC44);
+                    guiGraphics.drawString(font, "1", cx + 1, cy + 1, 0xFFFFFFFF, true);
                 }
             }
         }
@@ -404,15 +457,15 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
         if (availablePresets.isEmpty()) {
             int boardCenterX = x + BOARD_X + BOARD_WIDTH / 2;
             int boardCenterY = y + BOARD_Y + BOARD_HEIGHT / 2;
-            int w1 = font.width(SELECT_PRESET_COMP);
-            int w2 = font.width(TO_START_COMP);
-            guiGraphics.drawString(font, SELECT_PRESET_COMP, boardCenterX - w1 / 2, boardCenterY - 10, 0xFF888888, false);
-            guiGraphics.drawString(font, TO_START_COMP, boardCenterX - w2 / 2, boardCenterY + 2, 0xFF666666, false);
+            int w1 = font.width(NO_PRESETS_1_COMP);
+            int w2 = font.width(NO_PRESETS_2_COMP);
+            guiGraphics.drawString(font, NO_PRESETS_1_COMP, boardCenterX - w1 / 2, boardCenterY - 10, 0xFFAAAAAA, false);
+            guiGraphics.drawString(font, NO_PRESETS_2_COMP, boardCenterX - w2 / 2, boardCenterY + 2, 0xFFAAAAAA, false);
             return;
         }
 
-        int pageSize = 16;
-        int startIndex = presetPage * pageSize;
+        int pageSize = PresetBrowserState.PAGE_SIZE;
+        int startIndex = presetState.page() * pageSize;
         int countOnPage = Math.min(pageSize, availablePresets.size() - startIndex);
 
         for (int i = 0; i < countOnPage; i++) {
@@ -521,7 +574,10 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
         }
 
         int textY = y + FE_TEXT_Y;
-        if (menu.isGameOver()) {
+        if (menu.isGridEmpty()) {
+            String page = (presetState.page() + 1) + " / " + presetState.pageCount(availablePresets.size());
+            guiGraphics.drawString(font, page, barX + (FE_BAR_WIDTH - font.width(page)) / 2, textY, 0xFFCCCCCC, false);
+        } else if (menu.isGameOver()) {
             int ow = font.width(OVER_COMP);
             guiGraphics.drawString(font, OVER_COMP, barX + (FE_BAR_WIDTH - ow) / 2, textY, 0xFFFF4444, false);
         } else {
@@ -534,8 +590,8 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
                 int cw = font.width(cachedCostString);
                 guiGraphics.drawString(font, cachedCostString, barX + (FE_BAR_WIDTH - cw) / 2, textY, 0xFFAAAAAA, false);
             } else {
-                int ew = font.width(EMPTY_COMP);
-                guiGraphics.drawString(font, EMPTY_COMP, barX + (FE_BAR_WIDTH - ew) / 2, textY, FE_EMPTY_COLOR, false);
+                int ew = font.width(LOW_ENERGY_COMP);
+                guiGraphics.drawString(font, LOW_ENERGY_COMP, barX + (FE_BAR_WIDTH - ew) / 2, textY, FE_EMPTY_COLOR, false);
             }
         }
     }
@@ -547,16 +603,20 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        boolean isPlaying = !menu.isGridEmpty();
-
-        if (extractButton != null && resetButton != null) {
-            extractButton.visible = true;
-            extractButton.active = isPlaying;
-            resetButton.visible = true;
-            resetButton.active = isPlaying;
-        }
-
+        updateActionButtons();
         super.render(guiGraphics, mouseX, mouseY, partialTick);
+        for (Button button : List.of(extractButton, resetButton, themeButton, displayModeButton)) {
+            if (button.visible && button.isFocused()) {
+                guiGraphics.renderOutline(button.getX() - 1, button.getY() - 1,
+                        button.getWidth() + 2, button.getHeight() + 2, 0xFFFFFFFF);
+            }
+        }
+        if (statusTicks > 0) {
+            var lines = font.split(statusMessage, BOARD_WIDTH);
+            for (int i = 0; i < Math.min(2, lines.size()); i++) {
+                guiGraphics.drawString(font, lines.get(i), leftPos + BOARD_X, topPos + 110 + i * font.lineHeight, 0xFFFFFFFF, true);
+            }
+        }
         renderTooltip(guiGraphics, mouseX, mouseY);
 
         renderCustomTooltips(guiGraphics, mouseX, mouseY);
@@ -565,6 +625,17 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
     private void renderCustomTooltips(GuiGraphics guiGraphics, int mouseX, int mouseY) {
         int x = leftPos;
         int y = topPos;
+        if (statusTicks > 0 && mouseX >= x + BOARD_X && mouseX < x + BOARD_X + BOARD_WIDTH
+                && mouseY >= y + 110 && mouseY < y + 110 + 2 * font.lineHeight) {
+            guiGraphics.renderTooltip(font, font.split(statusMessage, Math.min(240, width - 24)), mouseX, mouseY);
+            return;
+        }
+        if (menu.isGridEmpty() && mouseX >= x + FE_BAR_X && mouseX < x + FE_BAR_X + FE_BAR_WIDTH
+                && mouseY >= y + FE_TEXT_Y && mouseY < y + FE_TEXT_Y + font.lineHeight) {
+            guiGraphics.renderComponentTooltip(font, List.of(Component.translatable("gui.alchemy2048.preset_page",
+                    presetState.page() + 1, presetState.pageCount(availablePresets.size()))), mouseX, mouseY);
+            return;
+        }
 
         for (int i = 0; i < 2; i++) {
             var slot = menu.getSlot(37 + i);
@@ -609,8 +680,8 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
         }
 
         if (menu.isGridEmpty() && !availablePresets.isEmpty()) {
-            int pageSize = 16;
-            int startIndex = presetPage * pageSize;
+            int pageSize = PresetBrowserState.PAGE_SIZE;
+            int startIndex = presetState.page() * pageSize;
             int countOnPage = Math.min(pageSize, availablePresets.size() - startIndex);
 
             for (int i = 0; i < countOnPage; i++) {
@@ -644,7 +715,7 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
                         if (menu.hasEnoughEnergy()) {
                             reusableTooltipList.add(Component.translatable("gui.alchemy2048.click_to_start").withStyle(ChatFormatting.GREEN));
                         } else {
-                            reusableTooltipList.add(Component.translatable("gui.alchemy2048.requires_energy", menu.getNextMoveCost()).withStyle(ChatFormatting.RED));
+                            reusableTooltipList.add(Component.translatable("gui.alchemy2048.insufficient_energy", menu.getNextMoveCost()).withStyle(ChatFormatting.RED));
                         }
                     } else {
                         reusableTooltipList.add(Component.translatable("gui.alchemy2048.requires_starter", p.displayStack().getHoverName().getString()).withStyle(ChatFormatting.DARK_RED));
@@ -676,6 +747,9 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
                             if (menu.getLockedCell() == cellIdx) {
                                 reusableTooltipList.add(Component.translatable("gui.alchemy2048.catalyst.locked", menu.getLockedSlides()).withStyle(ChatFormatting.AQUA));
                             } else {
+                                if (menu.getSelectedSwapCell() == cellIdx) {
+                                    reusableTooltipList.add(Component.translatable("gui.alchemy2048.catalyst.selected"));
+                                }
                                 if (menu.hasModifier(AlchemyMatrixBlockEntity.CRYO)) {
                                     reusableTooltipList.add(Component.translatable("gui.alchemy2048.catalyst.cryo").withStyle(ChatFormatting.GRAY));
                                 }
@@ -715,8 +789,8 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
             }
         }
         if (button == 0 && menu.isGridEmpty() && !availablePresets.isEmpty()) {
-            int pageSize = 16;
-            int startIndex = presetPage * pageSize;
+            int pageSize = PresetBrowserState.PAGE_SIZE;
+            int startIndex = presetState.page() * pageSize;
             int countOnPage = Math.min(pageSize, availablePresets.size() - startIndex);
 
             for (int i = 0; i < countOnPage; i++) {
@@ -732,6 +806,8 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
                         playUiClick();
                         return true;
                     }
+                    showStatus(Component.translatable("gui.alchemy2048.requires_starter", p.displayStack().getHoverName()));
+                    return true;
                 }
             }
         }
@@ -740,21 +816,22 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        if (menu.isGridEmpty() && availablePresets.size() > 16) {
-            int maxPages = (availablePresets.size() + 15) / 16;
-            if (scrollY < 0 && presetPage < maxPages - 1) {
-                presetPage++;
-                return true;
-            } else if (scrollY > 0 && presetPage > 0) {
-                presetPage--;
-                return true;
-            }
+        if (menu.isGridEmpty() && presetState.scroll(scrollY, availablePresets.size())) {
+            showStatus(Component.translatable("gui.alchemy2048.preset_page", presetState.page() + 1, presetState.pageCount(availablePresets.size())));
+            return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (menu.isGridEmpty() && (keyCode == GLFW.GLFW_KEY_PAGE_UP || keyCode == GLFW.GLFW_KEY_PAGE_DOWN)) {
+            return mouseScrolled(0, 0, 0, keyCode == GLFW.GLFW_KEY_PAGE_UP ? 1 : -1);
+        }
+        if (getFocused() != null && (keyCode == GLFW.GLFW_KEY_UP || keyCode == GLFW.GLFW_KEY_DOWN
+                || keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_RIGHT)) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
         Direction2048 dir = switch (keyCode) {
             case GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_UP -> Direction2048.UP;
             case GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_DOWN -> Direction2048.DOWN;
@@ -766,6 +843,7 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
         if (dir != null) {
             if (!menu.isGameOver() && !menu.isGridEmpty()) {
                 if (!menu.hasEnoughEnergy()) {
+                    showStatus(Component.translatable("gui.alchemy2048.insufficient_energy", menu.getNextMoveCost()));
                     playSound(SoundEvents.FIRE_EXTINGUISH, 0.8f, 0.5f);
                     return true;
                 }
@@ -785,6 +863,7 @@ public class AlchemyMatrixScreen extends AbstractContainerScreen<AlchemyMatrixMe
                 );
 
                 if (!result.moved()) {
+                    showStatus(Component.translatable("gui.alchemy2048.no_valid_move"));
                     playSound(SoundEvents.FIRE_EXTINGUISH, 0.8f, 0.5f);
                 } else {
                     playSound(SoundEvents.IRON_TRAPDOOR_CLOSE, 1.6f, 0.25f);

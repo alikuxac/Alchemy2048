@@ -75,5 +75,10 @@ public final class NeoForgeConfigs {
         ClientConfig.numberDisplaySpec = () -> CLIENT_SPEC.isLoaded() ? NUMBER_DISPLAY.get() : "exponential";
         ClientConfig.playUiSoundsSpec = () -> CLIENT_SPEC.isLoaded() ? PLAY_UI_SOUNDS.get() : true;
         ClientConfig.showTileTooltipSpec = () -> CLIENT_SPEC.isLoaded() ? SHOW_TILE_TOOLTIP.get() : true;
+        ClientConfig.saveToSpec = () -> {
+            THEME.set(ClientConfig.theme.getId());
+            NUMBER_DISPLAY.set(ClientConfig.numberDisplay.getId());
+            CLIENT_SPEC.save();
+        };
     }
 }

@@ -38,6 +38,7 @@
   "gui.alchemy2048.cost_fe": "%d FE/m",
   "gui.alchemy2048.over": "OVER",
   "gui.alchemy2048.empty": "EMPTY",
+  "gui.alchemy2048.low_energy": "LOW FE",
   "gui.alchemy2048.inventory_count": "In inventory: %d",
   "gui.alchemy2048.missing_starter": "Missing starter item (0 in inventory)",
   "gui.alchemy2048.progression_ladder": "Progression ladder:",
@@ -60,6 +61,13 @@
   "gui.alchemy2048.display.exponential": "Exponential (2, 4, 8...)",
   "gui.alchemy2048.display.tier_index": "Tier Index (T1, T2...)",
   "gui.alchemy2048.display.none": "Icons Only",
+
+  "gui.alchemy2048.controls": "Tab: focus controls; Enter or Space: activate; Esc: close. WASD: slide. Arrows slide when no control is focused. Scroll or Page Up/Down: presets. Click a preset to start.",
+  "gui.alchemy2048.config_save_failed": "Save failed. Settings apply only for this session.",
+  "gui.alchemy2048.preset_page": "Preset page %s of %s (scroll or Page Up/Down)",
+  "gui.alchemy2048.catalyst.selected": "Selected for swap; click another tile.",
+  "gui.alchemy2048.no_valid_move": "No tiles can slide that way.",
+  "gui.alchemy2048.insufficient_energy": "Requires %s FE",
 
   "message.alchemy2048.in_use": "This machine is currently in use by another player!",
   "message.alchemy2048.victory": "§6§l[Alchemy 2048] VICTORY! Reached 2048! All items claimed!",

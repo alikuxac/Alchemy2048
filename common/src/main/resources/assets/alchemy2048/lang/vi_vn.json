@@ -38,6 +38,7 @@
   "gui.alchemy2048.cost_fe": "%d FE/nước",
   "gui.alchemy2048.over": "HẾT NƯỚC",
   "gui.alchemy2048.empty": "HẾT ĐIỆN",
+  "gui.alchemy2048.low_energy": "THIẾU FE",
   "gui.alchemy2048.inventory_count": "Trong túi đồ: %d",
   "gui.alchemy2048.missing_starter": "Thiếu vật phẩm mồi (0 trong túi đồ)",
   "gui.alchemy2048.progression_ladder": "Chuỗi tiến hóa:",
@@ -60,6 +61,13 @@
   "gui.alchemy2048.display.exponential": "Lũy thừa (2, 4, 8...)",
   "gui.alchemy2048.display.tier_index": "Bậc tiến hóa (T1, T2...)",
   "gui.alchemy2048.display.none": "Chỉ hiện biểu tượng",
+
+  "gui.alchemy2048.controls": "Tab: chọn nút; Enter hoặc Space: kích hoạt; Esc: đóng. WASD: trượt. Phím mũi tên trượt khi không chọn nút. Cuộn hoặc Page Up/Down: đổi trang preset. Bấm preset để bắt đầu.",
+  "gui.alchemy2048.config_save_failed": "Lưu thất bại. Tùy chọn chỉ áp dụng trong phiên này.",
+  "gui.alchemy2048.preset_page": "Trang preset %s / %s (cuộn hoặc Page Up/Down)",
+  "gui.alchemy2048.catalyst.selected": "Đã chọn để đổi chỗ; bấm một ô khác.",
+  "gui.alchemy2048.no_valid_move": "Không thể trượt theo hướng này.",
+  "gui.alchemy2048.insufficient_energy": "Cần %s FE",
 
   "message.alchemy2048.in_use": "Cỗ máy này đang được người chơi khác sử dụng!",
   "message.alchemy2048.victory": "§6§l[Giả Kim 2048] CHIẾN THẮNG! Đã chạm mốc 2048! Toàn bộ vật phẩm đã được nhận!",
